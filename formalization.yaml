@@ -1,0 +1,96 @@
+version: v0.5
+project:
+  name: "Furones on almost-tree graphs"
+  description: "Lean 4 formalization of the paper 'Furones on almost-tree graphs'. For a feedback vertex set X of a graph G (G - X is a forest) and a subset I of X, I together with a smallest set D of vertices outside X that dominates the vertices outside X not dominated by I, and the set P of vertices of X dominated by neither, is a dominating set of G. The strategy c0 keeps the smallest such set over a family K of choices of I (the whole of X, the empty set and the intersections of X with the sets of other strategies; the subsets of X are not enumerated): it is a dominating set with at most |C| + |X| vertices for every dominating set C when X is in K, at most (1 + eps)|C| when |X| <= eps|C|, at most |C| + |X \\ C| when C inter X is in K, and a minimum dominating set on forests; a dominating set no larger than it, such as the Furones output, inherits these bounds. A set containing a feedback vertex set is a feedback vertex set. The tree dynamic program, the linear running time and the hardness results are not formalized."
+  authors:
+    - name: "Frank Vega"
+      orcid: "0000-0001-8210-4126"
+      email: "vega.frank@gmail.com"
+      affiliation: "Information Physics Institute"
+  license: "Apache-2.0"
+  responsible_maintainers:
+    - name: "Frank Vega"
+      github: "frankvegadelgado"
+      email: "vega.frank@gmail.com"
+
+classification:
+  arxiv: ["cs.DS", "cs.CC"]
+  msc: ["05C69", "68W25", "68Q17"]
+
+paper: paper.tex
+lean_toolchain_file: lean-toolchain
+
+sources:
+  - title: "Furones on almost-tree graphs"
+    type: manuscript
+    relationship: formalizes
+    authors: ["Frank Vega"]
+  - title: "An Approximate Solution to the Minimum Dominating Set Problem: The Furones Algorithm; Python package furones 0.4.0"
+    relationship: background
+    authors: ["Frank Vega"]
+  - title: "Analytical approach to parallel repetition"
+    relationship: background
+    authors: ["Irit Dinur", "David Steurer"]
+  - title: "Known algorithms on graphs of bounded treewidth are probably optimal"
+    relationship: background
+    authors: ["Daniel Lokshtanov", "Daniel Marx", "Saket Saurabh"]
+
+automation:
+  methods:
+    - method: manual
+      notes: "The author states the theorems, writes and edits the paper (with the AI assistance described below), and reviews the formal statements in Challenge.lean."
+    - method: other
+      notes: "Claude (Anthropic) assisted in deriving the proofs, in writing the Lean 4 formalization and in preparing the manuscript; the author reviewed and edited the AI-assisted content. The Lean proofs are checked by the Lean kernel via lake build, and lake comparator verifies Solution.lean against Challenge.lean in GitHub Actions. The fuller account is in the Acknowledgments of the pinned manuscript (doc/paper.tex)."
+
+review:
+  status: "self-assessed"
+  notes: "Checked by the author alone, not independently reviewed. The author reviewed the formal statements in Challenge.lean, the manuscript and the AI-assisted content, as the manuscript states. The mechanical basis is the Lean kernel check (lake build) and the Comparator run of Solution.lean against Challenge.lean in GitHub Actions."
+
+repository:
+  role: substantive-development
+
+related_formalizations: []
+
+main_result:
+  name: c0_additive
+  paper_theorem: thm:additive
+  statement: For a finite simple graph G and a set X of vertices, the output T of c0 for a family K of choices of the part I of the solution inside X (T is the smallest of the sets I union D union P over I in K, D a smallest set of vertices outside X dominating the vertices outside X that I does not dominate, P the vertices of X dominated by neither I nor D) is a dominating set (c0_isDominating). When X is in K, |T| <= |C| + |X| for every dominating set C (c0_additive), |T| <= (1 + eps)|C| when |X| <= eps|C| (c0_one_plus_eps, c0_ratio). When C inter X is in K, |T| <= |C| + |X minus (C inter X)| (c0_guided). When X is empty, |T| <= |C| (c0_forest_optimal). A dominating set S no larger than T, such as the Furones output, has the same bounds (furones_additive, furones_guided, furones_one_plus_eps, furones_forest_optimal).
+  lean_modules: [Vega.Basic, Vega.Modulator, Vega.C0, Vega.Furones, Vega.Checks, Vega.Sqrt]
+  cited_not_formalized: [The tree dynamic program for the minimum dominating set, NP-hardness and the (1 - eps) ln n inapproximability of the minimum dominating set, the SETH lower bound in the treewidth]
+
+modules:
+  - name: Vega.Basic
+    path: Vega/Basic.lean
+    status: formalized
+    notes: "IsDominating, ForestOutside and forestOutside_superset (a set containing a feedback vertex set is a feedback vertex set)."
+
+  - name: Vega.Modulator
+    path: Vega/Modulator.lean
+    status: formalized
+    notes: "ForestPart, IsMinForestPart, IsPending, IsChoiceOutput, forestPart_of_dominating, forestPart_all_of_dominating, exists_choiceOutput, choiceOutput_isDominating (I union D union P is a dominating set), pending_card_le, choice_card_le (|T| <= |C| + |X minus I| at I = C inter X) and choice_all_card_le (|T| <= |C| + |X| at I = X)."
+
+  - name: Vega.C0
+    path: Vega/C0.lean
+    status: formalized
+    notes: "IsC0Output, c0_isDominating, c0_additive, c0_guided, c0_forest_optimal, c0_one_plus_eps and c0_ratio."
+
+  - name: Vega.Furones
+    path: Vega/Furones.lean
+    status: formalized
+    notes: "furones_additive, furones_guided, furones_one_plus_eps and furones_forest_optimal: a dominating set no larger than the output of c0 has the same bounds."
+
+  - name: Vega.Checks
+    path: Vega/Checks.lean
+    status: formalized
+    notes: "check_sandwich, check_forest_exact, check_family_le and check_row (the checks of car_almost_tree.py hold on every row), and BestOnHalf."
+
+  - name: Vega.Sqrt
+    path: Vega/Sqrt.lean
+    status: formalized
+    notes: "furones_sqrt_additive (|S| <= |C| + floor(sqrt n) when |X| <= floor(sqrt n)), furones_sqrt_ratio (|S| <= floor(sqrt n) |C| when |C| >= 2 and floor(sqrt n) >= 2), sqrt_row (the checks of car_sqrt.py hold on every row), IsPadded, padded_c0_card (c0 returns |X| + 1 vertices on a padded graph for I = X and I = empty) and padded_ratio; the measured results of car_sqrt.py and car_sqrt_time.py are stated as propositions about rows (SqrtRow.PaddedC0, FuronesWithinOne, PlantedC0NotOptimal, SqrtPerUnitBelow) and are not proved."
+
+unformalized_in_lean:
+  - The tree dynamic program that computes D, and the running time of c0, O(n + m) for every size of X (a constant number of choices of I, each solved by the tree dynamic program)
+  - The computation of a feedback vertex set by reducing and peeling in time O(n + m)
+  - The quotient by true twins
+  - NP-hardness and the hardness of approximation of the minimum dominating set on graphs with a feedback vertex set of at most n^delta vertices (Proposition hard of the paper, which relies on the cited inapproximability of Dinur and Steurer)

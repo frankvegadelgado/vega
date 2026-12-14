@@ -1,0 +1,169 @@
+\documentclass[11pt]{amsart}
+\IfFileExists{lmodern.sty}{\usepackage[T1]{fontenc}\usepackage{lmodern}}{}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{1.5em}
+\IfFileExists{geometry.sty}{\usepackage[letterpaper,left=0.75in,right=0.75in,top=0.7in,bottom=0.8in]{geometry}}{\setlength{\textwidth}{7in}\setlength{\textheight}{9.4in}\setlength{\oddsidemargin}{-0.25in}\setlength{\evensidemargin}{-0.25in}\setlength{\topmargin}{-0.5in}}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{remark}[theorem]{Remark}
+\title[Furones on almost-tree graphs]{Furones on almost-tree graphs}
+\author{Frank Vega}
+\address{Information Physics Institute, 840 W 67th St, Hialeah, FL 33012, USA}
+\email{vega.frank@gmail.com}
+\date{December 13, 2026}
+\subjclass[2020]{05C69, 68W25, 68Q17}
+\keywords{dominating set; feedback vertex set; almost-tree graphs; Furones algorithm; approximation; Lean 4}
+\raggedbottom
+\begin{document}
+\begin{abstract}
+Let $X$ be a feedback vertex set of a graph $G$, so that $G-X$ is a forest, and let $\gamma(G)$ be the size of a minimum dominating set. The strategy $c_0$ of Furones takes the part $I\subseteq X$ of a solution that lies in $X$ from a constant number of choices, namely $X$, the empty set, and the intersections of $X$ with the dominating sets found by other strategies, completes $I$ by an exact dynamic program on the forest $G-X$, and adds the vertices of $X$ that are still undominated. It runs in $O(n+m)$ expected time for every size of $X$ and returns a dominating set of at most $\gamma(G)+|X|$ vertices, hence at most $(1+\varepsilon)\gamma(G)$ when $|X|\le\varepsilon\gamma(G)$; it returns at most $|C|+|X\setminus C|$ vertices for every dominating set $C$ whose intersection with $X$ is one of the choices, and a minimum dominating set when $G$ is a forest. The output of Furones is no larger than the output of $c_0$, so it satisfies the same bounds. The problem is NP-hard on graphs given with a feedback vertex set of at most $n^{\delta}$ vertices for every $0<\delta\le1$, and, unless $\mathrm{P}=\mathrm{NP}$, it cannot be approximated on them within $((1-\varepsilon)\delta\ln(n/2)+1)/2$. The combinatorial statements are formalized in Lean~4.
+\end{abstract}
+\maketitle
+\section{Introduction}
+All graphs are finite and simple. A set $S$ of vertices of a graph $G$ is a dominating set if every vertex outside $S$ has a neighbour in $S$; $\gamma(G)$ is the smallest size of such a set. A set $X$ of vertices is a feedback vertex set if $G-X$ is a forest, and the graphs for which a small $X$ is known are called almost-tree graphs. Furones~\cite{VegaFurones2026,VegaFuronesPackage2026} is an approximation algorithm for the minimum dominating set whose strategy $c_0$ is built for these graphs. This paper states what $c_0$ and the output of Furones guarantee on almost-tree graphs, and the hardness of the problem on them.
+
+Section~\ref{sec:hard} collects the hardness of the minimum dominating set: the general results and their consequence for almost-tree graphs. Section~\ref{sec:c0} describes $c_0$. Section~\ref{sec:results} proves its guarantees. Section~\ref{sec:lean} describes the Lean formalization.
+\section{Hardness}\label{sec:hard}
+The minimum dominating set problem is NP-hard~\cite{GareyJohnson1979}. Unless $\mathrm{P}=\mathrm{NP}$, it has no polynomial-time $(1-\varepsilon)\ln n$-approximation for any fixed $\varepsilon>0$~\cite{DinurSteurer2014}; see also~\cite{KoutisWlodarczykZehavi2023}. On a graph of treewidth $\mathrm{tw}$ it is solved in $O(3^{\mathrm{tw}}\,n)$ time, and under the Strong Exponential Time Hypothesis it has no $(3-\varepsilon)^{\mathrm{tw}}\,n^{O(1)}$ time algorithm for any $\varepsilon>0$~\cite{LokshtanovMarxSaurabh2011}. Koutis, W{\l}odarczyk and Zehavi~\cite{KoutisWlodarczykZehavi2023} study the problem parameterized by the size of a vertex modulator to treewidth $d$, which is the feedback vertex set number for $d=1$, and give a $2$-approximation in $O(2^{|X|}\,n)$ time for every fixed $d$.
+\begin{lemma}[Treewidth]\label{lem:tw}
+If $X$ is a feedback vertex set of $G$, then $G$ has treewidth at most $|X|+1$.
+\end{lemma}
+\begin{proof}
+The forest $G-X$ has a tree decomposition with bags of at most two vertices. Adding $X$ to every bag gives a tree decomposition of $G$ with bags of at most $|X|+2$ vertices.
+\end{proof}
+\begin{proposition}[Hardness on almost-tree graphs]\label{prop:hard}
+Let $0<\delta\le1$. The minimum dominating set problem is NP-hard on $n$-vertex graphs given with a feedback vertex set of at most $n^{\delta}$ vertices. Moreover, for every $\varepsilon>0$, unless $\mathrm{P}=\mathrm{NP}$, no polynomial-time algorithm returns on these graphs a dominating set of at most $\rho(n)\,\gamma(G)$ vertices when $2\rho(n)-1\le(1-\varepsilon)\,\delta\ln(n/2)$.
+\end{proposition}
+\begin{proof}
+Let $H$ be a graph with $m\ge2$ vertices. Put $n'=\max(\lceil m^{1/\delta}\rceil,\,m+2)$, $t=n'-m-1\ge1$, and let $G'$ be the disjoint union of $H$ and a star with $t$ leaves. Then $G'$ has $n'$ vertices, $V(H)$ is a feedback vertex set of $G'$, and $m\le n'^{\delta}$ because $n'\ge m^{1/\delta}$. Since the star is dominated by one vertex and no edge joins $H$ to the star, $\gamma(G')=\gamma(H)+1$; this gives the NP-hardness. Moreover $n'\le2m^{1/\delta}$: if $n'=\lceil m^{1/\delta}\rceil$, then $n'\le m^{1/\delta}+1\le2m^{1/\delta}$, and otherwise $n'=m+2\le2m\le2m^{1/\delta}$. Hence $\ln m\ge\delta\ln(n'/2)$.
+
+Let $S'$ be a dominating set of $G'$ with $|S'|\le\rho\,\gamma(G')$, where $\rho=\rho(n')\ge1$. The vertices of $H$ have all their neighbours in $H$, so $D=S'\cap V(H)$ dominates $H$, and $S'$ contains a vertex of the star, so $|D|\le|S'|-1\le\rho(\gamma(H)+1)-1\le(2\rho-1)\gamma(H)$, using $\gamma(H)\ge1$ and $\rho\ge1$. If $2\rho-1\le(1-\varepsilon)\delta\ln(n'/2)\le(1-\varepsilon)\ln m$, a polynomial-time algorithm for the graphs $G'$ gives a polynomial-time $(1-\varepsilon)\ln m$-approximation on arbitrary graphs $H$, which implies $\mathrm{P}=\mathrm{NP}$~\cite{DinurSteurer2014}.
+\end{proof}
+By Lemma~\ref{lem:tw} and the algorithm for bounded treewidth recalled above, a feedback vertex set $X$ gives a minimum dominating set in $3^{|X|}\,n^{O(1)}$ time; the hardness of Proposition~\ref{prop:hard} therefore concerns the classes with $|X|$ growing with $n$.
+\section{The strategy $c_0$ of Furones}\label{sec:c0}
+Let $X$ be a feedback vertex set of $G$, supplied by the caller or computed as follows. The residual graph is a multigraph, initially $G$. Repeat while it has vertices:
+\begin{enumerate}
+\item a vertex of degree at most $1$ is removed (it goes to the forest);
+\item a vertex $v$ of degree $2$ whose two edges go to distinct vertices $a$ and $b$ is removed (it goes to the forest) and an edge $ab$ is added, parallel to an existing edge $ab$ if there is one;
+\item a vertex $v$ of degree $2$ whose two edges go to the same vertex $b$ is not removed; $b$ is put into $X$ and removed;
+\item if no vertex has degree at most $2$, a vertex of largest degree is put into $X$ and removed.
+\end{enumerate}
+\begin{lemma}[Feedback vertex set]\label{lem:fvs}
+The set $X$ so computed is a feedback vertex set of $G$, and it is computed in $O(n+m)$ expected time.
+\end{lemma}
+\begin{proof}
+Let $C$ be a cycle of $G-X$. We show that after every step the residual multigraph has a cycle that avoids $X$, where two parallel edges form a cycle. Initially $C$ is such a cycle. A vertex of degree at most $1$ lies on no cycle, so removing it keeps the cycle. A vertex $v$ of degree $2$ with distinct neighbours $a,b$: if the cycle passes through $v$ it uses both its edges, and replacing them by the new edge $ab$ gives a cycle; otherwise the cycle is kept. In step~3 the vertex $v$ has only edges to $b$, so no cycle that avoids $b$ passes through $v$, and a cycle that avoids $X$ avoids $b$. In step~4 the removed vertex is in $X$, so the cycle avoids it. At the end the residual graph is empty and has no cycle, a contradiction.
+
+Each removal takes time proportional to the residual degree of the vertex, with the multiplicities of the edges kept in hash tables, and the vertices of degree above $2$ are kept in buckets by degree. Step~2 removes two edge incidences and adds two, so degrees do not change, and no degree ever increases. The total is $O(n+m)$ expected time.
+\end{proof}
+For $I\subseteq X$, a set $D$ is a \emph{solution of the forest part} at $I$ if $D\cap X=\emptyset$ and every vertex $v\notin X$ with no neighbour in $I$ lies in $D$ or has a neighbour in $D$. Let $D_I$ be a solution of minimum size, let $P_I$ be the set of vertices of $X\setminus I$ with no neighbour in $I\cup D_I$, and let $S_I=I\cup D_I\cup P_I$.
+
+Strategy $c_0$ computes $D_I$ by a dynamic program over the forest $G-X$, with every tree rooted and $\mathrm{near}(v)$ the property that $v$ has a neighbour in $I$. For a vertex $v$ let $T_v$ be the subtree rooted at $v$. The three values of $v$ are the smallest sizes of a set $D\subseteq T_v$ such that every vertex $u\in T_v$ with no neighbour in $I$ is in $D$ or has a neighbour of $T_v$ in $D$, except possibly $v$, in the following cases:
+\begin{itemize}
+\item $f_0(v)$: $v\in D$ (and $v$ is dominated);
+\item $f_1(v)$: $v\notin D$ and $v$ is dominated, that is $\mathrm{near}(v)$ holds or a child of $v$ is in $D$;
+\item $f_2(v)$: $v\notin D$, $\mathrm{near}(v)$ fails and no child of $v$ is in $D$ ($v$ is not dominated yet).
+\end{itemize}
+With $m(c)=\min(f_0(c),f_1(c))$ and the sums over the children $c$ of $v$,
+\[
+f_0(v)=1+\sum_c\min(f_0(c),f_1(c),f_2(c)),\qquad
+f_2(v)=\begin{cases}\infty&\text{if }\mathrm{near}(v),\\ \sum_c f_1(c)&\text{otherwise,}\end{cases}
+\]
+\[
+f_1(v)=\begin{cases}\sum_c m(c)&\text{if }\mathrm{near}(v),\\ \sum_c m(c)+\min_c\bigl(f_0(c)-m(c)\bigr)&\text{otherwise,}\end{cases}
+\]
+where the minimum over the children of a leaf is $\infty$. The size of $D_I$ is the sum over the roots $r$ of $\min(f_0(r),f_1(r))$, and the set is read back from the minima.
+\begin{lemma}[Forest part]\label{lem:dp}
+The dynamic program returns a minimum solution of the forest part at $I$ in $O(n+m)$ time. Given $D_I$, the set $S_I$ is computed in $O(n+m)$ time and is a dominating set of $G$.
+\end{lemma}
+\begin{proof}
+By induction from the leaves. A set counted by $f_0(v)$ contains $v$, so a child may be in any of the three states; a set counted by $f_1(v)$ or $f_2(v)$ does not contain $v$, so no child may be in state~$2$, whose vertex needs its parent in $D$. If $\mathrm{near}(v)$ fails, $v$ is dominated exactly when a child is in $D$, which is the term $\min_c(f_0(c)-m(c))$: at least one child is forced into state~$0$ at the cost of the difference to its best value; state~$2$ requires all children to be in state~$1$. If $\mathrm{near}(v)$ holds, $v$ needs no dominator and state~$2$ is not used. A root has no parent, so state~$2$ is excluded there, and the trees are independent. Each vertex is processed once, with work proportional to its number of children, and $\mathrm{near}$ is computed from the adjacency lists of $I$. The set $S_I$ is a dominating set: a vertex of $I$ is in it; a vertex outside $X$ with a neighbour in $I$ is dominated by it, and one with none by the condition on $D_I$; a vertex of $X\setminus I$ with a neighbour in $I\cup D_I$ is dominated by it, and one with none is in $P_I$. The set $P_I$ is computed by one pass over $X$.
+\end{proof}
+Strategy $c_0$ does not enumerate the subsets of $X$. It computes $S_I$ for the sets $I$ of a family $K$ and returns the smallest. The family $K$ contains $X$ and the empty set and, when other strategies supply the dominating sets $C_1,\dots,C_s$ of $G$, the sets $C_j\cap X$, the set of the vertices of $X$ that lie in at least half of the sets $C_j$ and the set of those that lie in at least one of them. Hence $|K|\le s+4$. Furones runs $c_0$ first, with $K=\{X,\emptyset\}$, and again after its other strategies, with their sets as $C_1,\dots,C_s$.
+\section{Guarantees}\label{sec:results}
+\begin{theorem}[Guarantees of $c_0$]\label{thm:additive}
+Let $T$ be the output of $c_0$ and $C$ any dominating set of $G$.
+\begin{enumerate}
+\item $T$ is a dominating set of $G$, and it is computed in $O(|K|(n+m))=O((s+4)(n+m))$ time, for every size of $X$, given $X$.
+\item $|T|\le|C|+|X|$. If $|C|>0$, then $|T|\le(1+|X|/|C|)\,|C|$, and $|X|\le\varepsilon|C|$ gives $|T|\le(1+\varepsilon)|C|$.
+\item If $C\cap X\in K$, then $|T|\le|C|+|X\setminus C|$.
+\item If $X=\emptyset$, that is if $G$ is a forest and $X$ is the set computed above, then $|T|=\gamma(G)$.
+\end{enumerate}
+A dominating set $S$ with $|S|\le|T|$, in particular the output of Furones, satisfies the bounds of items~2 to~4.
+\end{theorem}
+\begin{proof}
+Item~1 is Lemma~\ref{lem:dp}, applied $|K|$ times. Let $C$ be a dominating set and $I=C\cap X$. Then $C\setminus X$ is a solution of the forest part at $I$: it avoids $X$, and a vertex $v\notin X$ with no neighbour in $C\cap X$ is in $C$ or has a neighbour $u\in C$, and $u\notin X$. Hence $|D_I|\le|C\setminus X|$, and since $P_I\subseteq X\setminus I$,
+\[|S_I|\le|C\cap X|+|C\setminus X|+|X\setminus I|=|C|+|X\setminus C|.\]
+This is item~3, because $T$ is the smallest $S_{I'}$ with $I'\in K$. For $I=X$ we have $X\setminus I=\emptyset$, so $P_X=\emptyset$; the set $C\setminus X$ is a solution of the forest part at $X$, since a vertex $v\notin X$ with no neighbour in $X$ has its dominator in $C\setminus X$; thus $|D_X|\le|C\setminus X|\le|C|$ and $|S_X|\le|X|+|C|$. As $X\in K$, this gives $|T|\le|C|+|X|$. The remaining bounds of item~2 follow. If $X=\emptyset$ the bound of item~2 gives $|T|\le|C|$ for every dominating set $C$, so $|T|=\gamma(G)$; on a forest the procedure removes every vertex by step~1 and computes $X=\emptyset$. A dominating set $S$ with $|S|\le|T|$ has the same bounds.
+\end{proof}
+Furones, in its default configuration, first replaces $G$ by its quotient $Q$ by the relation of having equal closed neighbourhoods (true twins), runs $c_0$ and the other strategies on $Q$, and lifts the smallest dominating set found, one vertex for each class.
+\begin{lemma}[True twins]\label{lem:twins}
+$\gamma(Q)=\gamma(G)$, a dominating set of $Q$ lifts to a dominating set of $G$ with the same number of vertices, and a feedback vertex set $X$ of $G$ gives a feedback vertex set of $Q$ with at most $|X|$ vertices.
+\end{lemma}
+\begin{proof}
+Two true twins are adjacent or equal, and a vertex adjacent to one of them is adjacent to the other, so two classes are either completely joined or not joined at all, and $Q$ is isomorphic to the subgraph of $G$ induced by one vertex of each class. A dominating set $D$ of $G$ gives the set of the classes of its vertices, which dominates $Q$ because $v\in N[d]$ implies that the class of $v$ is in $N[\text{class of }d]$, with at most $|D|$ classes. Conversely, a dominating set of $Q$ lifts, by one vertex of each of its classes, to a set of the same size that dominates every vertex of $G$ for the same reason. Let $X'$ be the set of the representatives of the classes of the vertices of $X$. A representative outside $X'$ has no vertex of $X$ in its class, so $Q-X'$ is a subgraph of $G-X$ and is a forest.
+\end{proof}
+\begin{corollary}\label{cor:furones}
+The output $S$ of Furones is a dominating set of $G$ no larger than the lift of the output $T$ of $c_0$ on $Q$, because it is the smallest valid candidate after pruning and $c_0$ is a candidate. Hence, by Lemma~\ref{lem:twins} and Theorem~\ref{thm:additive}, $|S|\le\gamma(G)+|X|$ for a feedback vertex set $X$ of $Q$, and $|S|\le(1+\varepsilon)\gamma(G)$ when $|X|\le\varepsilon\gamma(G)$; $|S|=\gamma(G)$ when $Q$ is a forest.
+\end{corollary}
+\section{Feedback vertex sets of $\lfloor\sqrt n\rfloor$ vertices}\label{sec:sqrt}
+Let $\mathcal{T}_{\sqrt{}}$ be the class of the graphs with $n$ vertices that have a feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices.
+\begin{corollary}[Hardness at $\sqrt n$]\label{cor:sqrthard}
+The minimum dominating set problem is NP-hard on the graphs of $\mathcal{T}_{\sqrt{}}$ given with a feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices. For every $\varepsilon>0$, unless $\mathrm{P}=\mathrm{NP}$, no polynomial-time algorithm returns on them a dominating set of at most $\rho(n)\,\gamma(G)$ vertices when $2\rho(n)-1\le(1-\varepsilon)\tfrac12\ln(n/2)$.
+\end{corollary}
+\begin{proof}
+Proposition~\ref{prop:hard} with $\delta=\tfrac12$: a feedback vertex set has an integer number of vertices, so at most $\sqrt n$ vertices means at most $\lfloor\sqrt n\rfloor$.
+\end{proof}
+\begin{theorem}[Furones at $\lfloor\sqrt n\rfloor$]\label{thm:sqrtfurones}
+Let $G$ have $n$ vertices and a feedback vertex set $X$ with $|X|\le s=\lfloor\sqrt n\rfloor$, and let $S$ be the output of Furones, or any dominating set with $|S|\le|T|$ for the output $T$ of $c_0$ with $X\in K$. For every dominating set $C$ of $G$, $|S|\le|C|+s$, and $|S|\le s\,|C|$ when $|C|\ge2$ and $s\ge2$. The strategy $c_0$ takes $O(|K|(n+m))$ time with $|K|\le\sigma+4$, for every $s$, where $\sigma$ is the number of dominating sets of other strategies supplied to $c_0$.
+\end{theorem}
+\begin{proof}
+Theorem~\ref{thm:additive} gives $|S|\le|C|+|X|\le|C|+s$. If $|C|\ge2$ and $s\ge2$, then $(|C|-1)(s-1)\ge1$, that is $|C|+s\le s\,|C|$. The time is item~1 of Theorem~\ref{thm:additive}, which does not depend on $|X|$.
+\end{proof}
+\begin{proposition}[Padded graphs]\label{prop:padded}
+Let $H$ be a graph on $m\ge2$ vertices and $G$ the disjoint union of $H$ and a star with $m^2-m-1$ leaves, so that $n=m^2$, $s=m$ and $X=V(H)$ is a feedback vertex set of $m=\lfloor\sqrt n\rfloor$ vertices. Then $\gamma(G)=\gamma(H)+1$. For $I=X$ and for $I=\emptyset$, the set $S_I$ of $c_0$ has $m+1$ vertices, so $c_0$ with $K=\{X,\emptyset\}$ returns $m+1$ vertices. If $\gamma(G)=2$, for instance if $H$ is a star, the ratio is $(m+1)/2$.
+\end{proposition}
+\begin{proof}
+The first claim is in the proof of Proposition~\ref{prop:hard}. The forest $G-X$ is the star, and no edge joins $X$ to the star. For every $I\subseteq X$, no vertex of the star has a neighbour in $I$, so $D_I$ must dominate the star, and the centre alone does: $|D_I|=1$. As $D_I$ avoids $X$, no vertex of $X$ has a neighbour in $D_I$. For $I=X$, $P_X=\emptyset$ and $S_X=X\cup D_X$ has $m+1$ vertices. For $I=\emptyset$, no vertex of $X$ has a neighbour in $I\cup D_\emptyset$, so $P_\emptyset=X$ and $S_\emptyset=D_\emptyset\cup X$ has $m+1$ vertices.
+\end{proof}
+Theorem~\ref{thm:sqrtfurones} gives $|S|\le s\,\gamma(G)=2m$ when $\gamma(G)=2$, against the $m+1$ vertices of $c_0$ in Proposition~\ref{prop:padded}.
+\paragraph{Measured results.} The script \texttt{car\_sqrt.py} runs $c_0$ and Furones with a modulator of at most $\lfloor\sqrt n\rfloor$ vertices on $36$ planted almost-tree graphs ($n\in\{64,144,256,400\}$, three families, three of each) and on $27$ padded graphs of Proposition~\ref{prop:padded} with $H$ a random graph on $m\in\{4,6,8,10,12,16,20,24,30\}$ vertices, three of each; the optimum is computed on all $63$. On every graph, $|X|\le\lfloor\sqrt n\rfloor$, the outputs are dominating sets, $c_0\le\gamma+|X|$, $|S|\le|c_0|$ and $|S|\le\lfloor\sqrt n\rfloor\,\gamma$, as Theorems~\ref{thm:additive} and~\ref{thm:sqrtfurones} give. On the $27$ padded graphs $c_0$ returns $m+1$ vertices, as Proposition~\ref{prop:padded} states, which is up to $26$ above $\gamma$ (up to $7$ above $\gamma$ on the planted graphs). Furones exceeds $\gamma$ by at most $1$ on all $63$ graphs and equals $\gamma$ on $49$ of them. On the $27$ planted graphs with $\lfloor\sqrt n\rfloor\ge12$, $c_0$ exceeds $\gamma$ on $25$. The script \texttt{car\_sqrt\_time.py} runs $c_0$ with a modulator of $\lfloor\sqrt n\rfloor$ vertices on $20$ graphs with $n$ from $4096$ to $262144$ (modulator of $64$ to $512$ vertices): the largest run takes $4.66$ seconds, every run takes at most $8.69$ microseconds per vertex and edge, and $c_0$ makes $2$ trials in all.
+\section{Experimental checks}\label{sec:checks}
+The scripts \texttt{car\_almost\_tree.py} and \texttt{run\_strategy\_winners.py} of the package, run by \texttt{run\_all.py}, write one row per generated graph. In the first, $k=|X|$ for the planted modulator $X$, $\gamma$ is the optimum, and $c_0$, $g$ and $f$ are the sizes of the outputs of $c_0$ with $K=\{X,\emptyset\}$, of $c_0$ with the sets of the other strategies added to $K$, and of Furones.
+\begin{theorem}\label{thm:checks}
+Let $T$ be the output of $c_0$ for $K$ with $X\in K$, $T'$ its output for $K'\supseteq K$, $C$ a minimum dominating set and $S$ a dominating set with $|S|\le|T'|$. Then
+\begin{enumerate}
+\item $\gamma\le|T|\le\gamma+|X|$;
+\item $|T|=\gamma$ if $X=\emptyset$;
+\item $|T'|\le|T|$;
+\item $\gamma\le c_0\le\gamma+k$, $c_0=\gamma$ if $k=0$, and $\gamma\le f\le g\le c_0$ hold on every row.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+$T$ is a dominating set, so $\gamma\le|T|$, and $|T|\le\gamma+|X|$ is Theorem~\ref{thm:additive}; this is item~1 and gives item~2 for $|X|=0$. The choice $I$ whose set is $T$ belongs to $K'$, so the smallest set over $K'$ is no larger, which is item~3. Item~4 combines items 1 to 3 with $\gamma\le|S|$.
+\end{proof}
+\paragraph{Measured results.} On the benchmark of 1000 graphs with at most 14 vertices and exact optima, Furones returns a dominating set of size $\gamma$ on 1000 graphs, in every family. Over the same graphs, $c_0$ alone returns $\gamma$ on 901, with largest ratio $2$, and $c_0$ guided by the other strategies returns $\gamma$ on 999, with largest ratio $4/3$. On the 180 graphs of \texttt{run\_strategy\_winners.py}, the outputs of $c_0$ and of $c_0$ guided are dominating sets on all of them, and $c_0$ guided attains the smallest size over all strategies on 134 of them. On 216 almost-tree graphs with $200\le n\le5000$, $0\le k\le64$ and three families, the optimum was computed for 138 of them. On those, $\gamma\le c_0\le\gamma+k$ holds on every row, $c_0=\gamma$ whenever $k=0$, the output of $c_0$ guided is never larger than that of $c_0$ and the output of Furones is never larger than that of $c_0$ guided; Furones returns a set of size $\gamma$ on 119 of the 138 graphs, on all 90 with $k\le8$, and exceeds $\gamma$ by $0.33$ on average. On the 24 graphs of family \texttt{hub} with $k\ge8$ and a computed optimum, $c_0$ is larger than $\gamma$ on 22, and the outputs of $c_0$ guided add up to 4941 vertices against 5101 for $c_0$. For $c_0$ with the planted modulator on graphs with $2000\le n\le64000$ and $k\in\{0,4,16,64\}$, doubling $n$ from $8000$ on multiplies the mean time by a factor between $1.97$ and $2.43$; for a fixed $n$ the mean times for the four values of $k$ differ by a factor of at most $2.37$, and the largest graph, with $64000$ vertices, takes at most $1.91$ seconds. The number of trials is $1$ when $k=0$ and $2$ otherwise. In every file written by \texttt{run\_all.py} the version of Furones is 0.4.0.
+\section{Lean formalization}\label{sec:lean}
+The modules of the Lean~4 project~\cite{VegaVega2026} formalize the following statements; the dynamic program of Lemma~\ref{lem:dp}, the running times, Lemma~\ref{lem:fvs} and Section~\ref{sec:hard} are not formalized.
+\begin{itemize}
+\item \texttt{Vega.Basic}: \texttt{IsDominating}, \texttt{ForestOutside}, and \texttt{forestOutside\_superset} (a set containing a feedback vertex set is one).
+\item \texttt{Vega.Modulator} formalizes the choice at a set $I\subseteq X$.
+\begin{itemize}
+\item \texttt{ForestPart} and \texttt{IsMinForestPart} are the solutions of the forest part and the minimum ones, \texttt{IsPending} is the set $P_I$, and \texttt{IsChoiceOutput} is the set $S_I$; \texttt{choiceOutput\_isDominating} states that $S_I$ is a dominating set and \texttt{exists\_choiceOutput} that it exists.
+\item \texttt{forestPart\_of\_dominating} and \texttt{forestPart\_all\_of\_dominating} state that $C\setminus X$ is a solution at $C\cap X$ and at $X$; \texttt{pending\_card\_le} gives $|P_I|\le|X\setminus I|$ and \texttt{choice\_card\_le} gives $|S_I|\le|C|+|X\setminus I|$ at $I=C\cap X$; \texttt{choice\_all\_card\_le} gives $|S_X|\le|C|+|X|$.
+\end{itemize}
+\item \texttt{Vega.C0} formalizes Theorem~\ref{thm:additive} for an arbitrary family $K$ of choices: \texttt{IsC0Output}, \texttt{c0\_isDominating}, \texttt{c0\_additive}, \texttt{c0\_one\_plus\_eps}, \texttt{c0\_ratio}, \texttt{c0\_guided} and \texttt{c0\_forest\_optimal}.
+\item \texttt{Vega.Furones} formalizes the last statement of Theorem~\ref{thm:additive}: \texttt{furones\_additive}, \texttt{furones\_guided}, \texttt{furones\_one\_plus\_eps} and \texttt{furones\_forest\_optimal}.
+\item \texttt{Vega.Checks} formalizes Theorem~\ref{thm:checks} (\texttt{check\_sandwich}, \texttt{check\_forest\_exact}, \texttt{check\_family\_le}, \texttt{check\_row}); \texttt{BestOnHalf} states the last measured result.
+\item \texttt{Vega.Sqrt} formalizes Theorem~\ref{thm:sqrtfurones} (\texttt{furones\_sqrt\_additive}, \texttt{furones\_sqrt\_ratio}), the checks of \texttt{car\_sqrt.py} (\texttt{sqrt\_row}) and Proposition~\ref{prop:padded} (\texttt{IsPadded}, \texttt{padded\_c0\_card}, \texttt{padded\_ratio}; the equality $\gamma(G)=\gamma(H)+1$ is not formalized), and states the measured results of the section as propositions about rows (\texttt{SqrtRow.PaddedC0}, \texttt{FuronesWithinOne}, \texttt{PlantedC0NotOptimal}, \texttt{SqrtPerUnitBelow}), which are data and not proved. Corollary~\ref{cor:sqrthard} is not formalized.
+\end{itemize}
+The 17 statements compared by \texttt{lake comparator} (\texttt{Challenge.lean} against \texttt{Solution.lean}) are \texttt{choiceOutput\_isDominating}, \texttt{exists\_choiceOutput}, \texttt{choice\_card\_le}, \texttt{c0\_isDominating}, \texttt{c0\_additive}, \texttt{c0\_guided}, \texttt{c0\_forest\_optimal}, \texttt{furones\_additive}, \texttt{furones\_guided}, \texttt{furones\_one\_plus\_eps}, \texttt{furones\_forest\_optimal}, \texttt{check\_sandwich}, \texttt{check\_forest\_exact}, \texttt{check\_family\_le}, \texttt{furones\_sqrt\_additive}, \texttt{furones\_sqrt\_ratio}, \texttt{padded\_c0\_card}.
+
+\section*{Acknowledgments}
+The author would like to thank Royce Ortiz for his support, which made it possible for the author to have access to the AI tool used in this work. The author used Claude Sonnet 5.5 to assist in deriving the proofs, in writing the Lean 4 formalization, and in preparing this manuscript. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the publication.
+\bibliographystyle{plainurl}
+\bibliography{biblio}
+\end{document}
