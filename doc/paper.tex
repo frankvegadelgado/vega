@@ -99,6 +99,46 @@ Item~1 is Lemma~\ref{lem:dp}, applied $|K|$ times. Let $C$ be a dominating set a
 \[|S_I|\le|C\cap X|+|C\setminus X|+|X\setminus I|=|C|+|X\setminus C|.\]
 This is item~3, because $T$ is the smallest $S_{I'}$ with $I'\in K$. For $I=X$ we have $X\setminus I=\emptyset$, so $P_X=\emptyset$; the set $C\setminus X$ is a solution of the forest part at $X$, since a vertex $v\notin X$ with no neighbour in $X$ has its dominator in $C\setminus X$; thus $|D_X|\le|C\setminus X|\le|C|$ and $|S_X|\le|X|+|C|$. As $X\in K$, this gives $|T|\le|C|+|X|$. The remaining bounds of item~2 follow. If $X=\emptyset$ the bound of item~2 gives $|T|\le|C|$ for every dominating set $C$, so $|T|=\gamma(G)$; on a forest the procedure removes every vertex by step~1 and computes $X=\emptyset$. A dominating set $S$ with $|S|\le|T|$ has the same bounds.
 \end{proof}
+\begin{corollary}[The family of choices]\label{cor:guided}
+Let $K$ be the family of $c_0$ for the dominating sets $C_1,\dots,C_s$ of other strategies. Then $|K|\le s+4$, the computations of the sets $S_I$ for $I\in K$ take $O((s+4)(n+m))$ time in all, and the output $T$ satisfies $|T|\le|C_j|+|X\setminus(C_j\cap X)|$ for every $j$ and $|T|\le|C|+|X|$ for every dominating set $C$.
+\end{corollary}
+\begin{proof}
+The family consists of $X$, $\emptyset$, the set of the vertices of $X$ that lie in at least one $C_j$, the set of those that lie in at least half of them, and the sets $C_j\cap X$, at most $s$ distinct ones. Each $S_I$ is computed in $O(n+m)$ time by Lemma~\ref{lem:dp}. Since $X\in K$ and $C_j\cap X\in K$, items~2 and~3 of Theorem~\ref{thm:additive} give the bounds.
+\end{proof}
+\begin{theorem}[The strategy $c_0$ with the family of choices]\label{thm:strategy}
+Let $G$ have $n$ vertices, $m$ edges and a feedback vertex set $X$, and let $K$ be the family of choices of $c_0$ for the dominating sets $C_1,\dots,C_s$ of other strategies.
+\begin{enumerate}
+\item $|K|\le s+4$.
+\item For every $I$ and $D$, computing $\mathrm{near}$, the pending set $P_I$ and $S_I=I\cup D\cup P_I$ from the adjacency lists takes at most $4m+2n$ steps. For a rooted forest of $G-X$, the dynamic program of Lemma~\ref{lem:dp} makes at most $2n+1$ calls and returns the size of a minimum solution of the forest part at $I$.
+\item The sets $S_I$ for $I\in K$ are computed in at most $(s+4)\big((4m+2n)+(2n+1)\big)$ steps in all.
+\item Every output $T$ of $c_0$ is a dominating set with $|T|\le|C|+|X|$ for every dominating set $C$, and $|T|\le|C_j|+|X\setminus(C_j\cap X)|$ for every $j$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Item~1 is Corollary~\ref{cor:guided}. Item~2: the adjacency lists of the vertices of $I$ and of $D$ are scanned once and each edge is in two lists, so the scans read at most $2m$ entries each, the pass over $X$ and the assembly of $I\cup D\cup P_I$ take at most $n$ steps each, and the forest has at most $n$ vertices and the program makes $2|V(F)|+1$ calls (Lemma~\ref{lem:dp}). Item~3 multiplies item~2 by item~1. Item~4 is Theorem~\ref{thm:additive} and Corollary~\ref{cor:guided}.
+\end{proof}
+\begin{theorem}[Instance-sensitive bound and steps of the implementation]\label{thm:refined}
+Let $K$ be the family of choices of $c_0$ for the dominating sets $C_1,\dots,C_s$ of other strategies, $T$ an output of $c_0$, and for $J\subseteq X$ let $\mathrm{exp}(J)$ be the set of the vertices of $X\setminus J$ with no neighbour in $J$.
+\begin{enumerate}
+\item $|T|\le|C_j|+|\mathrm{exp}(C_j\cap X)|$ for every $j$, and $|\mathrm{exp}(C_j\cap X)|\le|X\setminus C_j|$.
+\item If $C_j$ is a minimum dominating set and every vertex of $X$ is in $C_j$ or adjacent to a vertex of $C_j\cap X$, then $|T|=\gamma(G)$, for every size of $X$; a dominating set $S$ with $|S|\le|T|$, in particular the output of Furones, has $|S|=\gamma(G)$.
+\item Count a step for each vertex visited and each adjacency entry read by the computation of $S_I$ as implemented in \texttt{furones/almost\_tree.py} (\texttt{\_solve\_choice}): $I$ and its adjacency lists, the vertices of $X$ and the lists of those with no neighbour in $I$, three passes over the $n-|X|$ vertices of the forest, the adjacency lists of $I$ again and of the chosen vertices $D$ of the forest, and the vertices of $X$ again. One choice takes at most $4n+8m$ steps, and the $|K|\le s+4$ choices take at most $(s+4)(4n+8m)$ steps in all.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Item~1: at $I=C_j\cap X$ the pending set $P_I$ has no vertex of $I$ and no vertex with a neighbour in $I$, so $P_I\subseteq\mathrm{exp}(I)$; the proof of Theorem~\ref{thm:additive}, item~3, with $|P_I|\le|\mathrm{exp}(I)|$ in place of $|P_I|\le|X\setminus I|$ gives $|S_I|\le|C_j|+|\mathrm{exp}(I)|$. Item~2: $\mathrm{exp}(C_j\cap X)=\emptyset$ gives $|T|\le|C_j|=\gamma(G)$, and $|T|\ge\gamma(G)$ because $T$ is a dominating set. Item~3: each of the four scans of adjacency lists reads at most $2m$ entries, and the vertex visits are $2|I|+2|X|+3(n-|X|)\le4n$ since $I\subseteq X$.
+\end{proof}
+\begin{proposition}[The portfolio]\label{thm:portfolio}
+Let the portfolio be a list $\mathcal{L}$ of dominating sets of $G$ produced by strategies, and let $S$ be a smallest member of $\mathcal{L}$, the output of Furones.
+\begin{enumerate}
+\item $S$ is a dominating set and $|S|\le|T|$ for every $T\in\mathcal{L}$. If the output $T$ of $c_0$ with the family of choices is in $\mathcal{L}$, then $|S|\le|C_j|+|\mathrm{exp}(C_j\cap X)|$ for every dominating set $C_j$ among the seeds.
+\item If moreover $C_j$ is a minimum dominating set and every vertex of $X$ is in $C_j$ or adjacent to a vertex of $C_j\cap X$, then $|S|=\gamma(G)$.
+\item Let $c_0$ take at most $(s+4)(4n+8m)$ steps and let each strategy $i$ of a finite set $\Sigma$ take at most $a_i(n+m)$ steps. The portfolio takes at most $\big(8(s+4)+\sum_{i\in\Sigma}a_i\big)(n+m)$ steps in all.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Items~1 and~2 follow from Theorem~\ref{thm:refined} and the definition of $S$. Item~3: $(s+4)(4n+8m)\le8(s+4)(n+m)$, and the steps of the strategies add up.
+\end{proof}
 Furones, in its default configuration, first replaces $G$ by its quotient $Q$ by the relation of having equal closed neighbourhoods (true twins), runs $c_0$ and the other strategies on $Q$, and lifts the smallest dominating set found, one vertex for each class.
 \begin{lemma}[True twins]\label{lem:twins}
 $\gamma(Q)=\gamma(G)$, a dominating set of $Q$ lifts to a dominating set of $G$ with the same number of vertices, and a feedback vertex set $X$ of $G$ gives a feedback vertex set of $Q$ with at most $|X|$ vertices.
@@ -129,6 +169,23 @@ Let $H$ be a graph on $m\ge2$ vertices and $G$ the disjoint union of $H$ and a s
 \begin{proof}
 The first claim is in the proof of Proposition~\ref{prop:hard}. The forest $G-X$ is the star, and no edge joins $X$ to the star. For every $I\subseteq X$, no vertex of the star has a neighbour in $I$, so $D_I$ must dominate the star, and the centre alone does: $|D_I|=1$. As $D_I$ avoids $X$, no vertex of $X$ has a neighbour in $D_I$. For $I=X$, $P_X=\emptyset$ and $S_X=X\cup D_X$ has $m+1$ vertices. For $I=\emptyset$, no vertex of $X$ has a neighbour in $I\cup D_\emptyset$, so $P_\emptyset=X$ and $S_\emptyset=D_\emptyset\cup X$ has $m+1$ vertices.
 \end{proof}
+\begin{theorem}[Cost of the choices on padded graphs]\label{thm:paddedcost}
+Let $G$ be a graph with a set $X$ and a vertex $c\notin X$ such that no edge joins $X$ to $V\setminus X$, every vertex of $V\setminus(X\cup\{c\})$ is adjacent to $c$ and to no other vertex outside $X$. Let $\gamma_X$ be the least size of a set $J\subseteq X$ such that every vertex of $X$ is in $J$ or has a neighbour in $J$. For $I\subseteq X$ let $P_I$ be the set of the vertices of $X\setminus I$ with no neighbour in $I$.
+\begin{enumerate}
+\item For every $I\subseteq X$, $|D_I|=1$ and $|S_I|=|I|+1+|P_I|$.
+\item If $C$ is a dominating set of $G$, then $P_{C\cap X}=\emptyset$ and $|S_{C\cap X}|=|C\cap X|+1$.
+\item If $n\ge2|X|+2$, then $\gamma(G)=\gamma_X+1$.
+\item The output $T$ of $c_0$ for a family $K$ is $S_I$ for a choice $I\in K$ and $|T|\le|S_J|=|J|+1+|P_J|$ for every $J\in K$. If $K$ consists of $X$, $\emptyset$ and the sets $C_j\cap X$ of dominating sets $C_1,\dots,C_s$, then $|T|=1+\min(|X|,|C_1\cap X|,\dots,|C_s\cap X|)$.
+\item If $n\ge2|X|+2$ and $C\cap X\in K$ for a dominating set $C$, then $\gamma_X+1\le|T|\le|C\cap X|+1$; hence $|T|=\gamma(G)$ when $C\cap X$ is a smallest subset of $X$ that dominates $X$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Item~1. The centre alone is a solution of the forest part at every $I$, since every vertex outside $X$ is the centre or adjacent to it. A solution must dominate $c$ and so has a vertex, hence $|D_I|=1$, and $D_I\cap X=\emptyset$. No vertex of $X$ has a neighbour in $D_I$, so $P_I$ is the set of the vertices of $X\setminus I$ with no neighbour in $I$. The sets $I$, $D_I$, $P_I$ are pairwise disjoint, which gives $|S_I|=|I|+1+|P_I|$.
+Item~2. A vertex $x\in X\setminus(C\cap X)$ is dominated by a vertex $u\in C$; $u\notin X$ is impossible, since no edge leaves $X$, so $u\in C\cap X$ and $x\notin P_{C\cap X}$.
+Item~3. The set $\{c\}\cup J$ with $|J|=\gamma_X$ dominates $G$. Let $C$ be a dominating set. If $c\in C$, then $C\cap X$ dominates $X$ by the argument of item~2, so $|C|\ge1+\gamma_X$. If $c\notin C$, each vertex outside $X\cup\{c\}$ has only $c$ as a neighbour outside $X$ and no neighbour in $X$, so it lies in $C$, and $|C|\ge n-|X|-1\ge|X|+1\ge\gamma_X+1$.
+Item~4. The first claim is the definition of the output together with item~1. If $K=\{X,\emptyset\}\cup\{C_j\cap X\}$, then $|S_X|=|S_\emptyset|=|X|+1$ since $P_X=\emptyset$ and $P_\emptyset=X$, and $|S_{C_j\cap X}|=|C_j\cap X|+1$ by item~2; the output is one of these values and is at most each of them.
+Item~5. By item~3, $\gamma(G)=\gamma_X+1\le|T|$ since $T$ is a dominating set. The upper bound is item~2 and the minimality of $T$.
+\end{proof}
 Theorem~\ref{thm:sqrtfurones} gives $|S|\le s\,\gamma(G)=2m$ when $\gamma(G)=2$, against the $m+1$ vertices of $c_0$ in Proposition~\ref{prop:padded}.
 \paragraph{Measured results.} The script \texttt{car\_sqrt.py} runs $c_0$ and Furones with a modulator of at most $\lfloor\sqrt n\rfloor$ vertices on $36$ planted almost-tree graphs ($n\in\{64,144,256,400\}$, three families, three of each) and on $27$ padded graphs of Proposition~\ref{prop:padded} with $H$ a random graph on $m\in\{4,6,8,10,12,16,20,24,30\}$ vertices, three of each; the optimum is computed on all $63$. On every graph, $|X|\le\lfloor\sqrt n\rfloor$, the outputs are dominating sets, $c_0\le\gamma+|X|$, $|S|\le|c_0|$ and $|S|\le\lfloor\sqrt n\rfloor\,\gamma$, as Theorems~\ref{thm:additive} and~\ref{thm:sqrtfurones} give. On the $27$ padded graphs $c_0$ returns $m+1$ vertices, as Proposition~\ref{prop:padded} states, which is up to $26$ above $\gamma$ (up to $7$ above $\gamma$ on the planted graphs). Furones exceeds $\gamma$ by at most $1$ on all $63$ graphs and equals $\gamma$ on $49$ of them. On the $27$ planted graphs with $\lfloor\sqrt n\rfloor\ge12$, $c_0$ exceeds $\gamma$ on $25$. The script \texttt{car\_sqrt\_time.py} runs $c_0$ with a modulator of $\lfloor\sqrt n\rfloor$ vertices on $20$ graphs with $n$ from $4096$ to $262144$ (modulator of $64$ to $512$ vertices): the largest run takes $4.66$ seconds, every run takes at most $8.69$ microseconds per vertex and edge, and $c_0$ makes $2$ trials in all.
 \section{Experimental checks}\label{sec:checks}
@@ -147,7 +204,7 @@ $T$ is a dominating set, so $\gamma\le|T|$, and $|T|\le\gamma+|X|$ is Theorem~\r
 \end{proof}
 \paragraph{Measured results.} On the benchmark of 1000 graphs with at most 14 vertices and exact optima, Furones returns a dominating set of size $\gamma$ on 1000 graphs, in every family. Over the same graphs, $c_0$ alone returns $\gamma$ on 901, with largest ratio $2$, and $c_0$ guided by the other strategies returns $\gamma$ on 999, with largest ratio $4/3$. On the 180 graphs of \texttt{run\_strategy\_winners.py}, the outputs of $c_0$ and of $c_0$ guided are dominating sets on all of them, and $c_0$ guided attains the smallest size over all strategies on 134 of them. On 216 almost-tree graphs with $200\le n\le5000$, $0\le k\le64$ and three families, the optimum was computed for 138 of them. On those, $\gamma\le c_0\le\gamma+k$ holds on every row, $c_0=\gamma$ whenever $k=0$, the output of $c_0$ guided is never larger than that of $c_0$ and the output of Furones is never larger than that of $c_0$ guided; Furones returns a set of size $\gamma$ on 119 of the 138 graphs, on all 90 with $k\le8$, and exceeds $\gamma$ by $0.33$ on average. On the 24 graphs of family \texttt{hub} with $k\ge8$ and a computed optimum, $c_0$ is larger than $\gamma$ on 22, and the outputs of $c_0$ guided add up to 4941 vertices against 5101 for $c_0$. For $c_0$ with the planted modulator on graphs with $2000\le n\le64000$ and $k\in\{0,4,16,64\}$, doubling $n$ from $8000$ on multiplies the mean time by a factor between $1.97$ and $2.43$; for a fixed $n$ the mean times for the four values of $k$ differ by a factor of at most $2.37$, and the largest graph, with $64000$ vertices, takes at most $1.91$ seconds. The number of trials is $1$ when $k=0$ and $2$ otherwise. In every file written by \texttt{run\_all.py} the version of Furones is 0.4.0.
 \section{Lean formalization}\label{sec:lean}
-The modules of the Lean~4 project~\cite{VegaVega2026} formalize the following statements; the dynamic program of Lemma~\ref{lem:dp}, the running times, Lemma~\ref{lem:fvs} and Section~\ref{sec:hard} are not formalized.
+The modules of the Lean~4 project~\cite{VegaVega2026} formalize the statements of this paper. The running times of Lemma~\ref{lem:fvs} (expected $O(n+m)$ with hash tables), of Lemma~\ref{lem:dp} and of Theorem~\ref{thm:additive} have no meaning without a machine model; Lean states the number of steps of the programs it defines (\texttt{dp\_calls}, \texttt{guidedFamily\_cost}, \texttt{buildCost\_le}) and, with the cited bound of the expected time of a step~\cite{CLRS2009,CookReckhow1973} as a hypothesis (\texttt{ExpectedLinearTime}), the expected times $c\,(2|V(F)|+1)$ and $c\,(4m+2n)$ (\texttt{dp\_expected}, \texttt{buildCost\_expected}). The published results recalled in Section~\ref{sec:hard} are explicit hypotheses of \texttt{Vega.CitedResults}, with their references: the NP-hardness of the minimum dominating set~\cite{GareyJohnson1979}, the theorem of Dinur and Steurer~\cite{DinurSteurer2014}, the algorithm in $O(3^{\mathrm{tw}}\,n)$ time with its optimality under the Strong Exponential Time Hypothesis~\cite{LokshtanovMarxSaurabh2011}, the $2$-approximation of Koutis, W{\l}odarczyk and Zehavi~\cite{KoutisWlodarczykZehavi2023}, and the equivalence of tree decompositions and elimination orderings~\cite{Bodlaender1998}. Lemma~\ref{lem:tw} is formalized in the form of Proposition~\ref{prop:elim}, and in the form of tree decompositions from the hypothesis of the equivalence (Proposition~\ref{prop:hardformal}).
 \begin{itemize}
 \item \texttt{Vega.Basic}: \texttt{IsDominating}, \texttt{ForestOutside}, and \texttt{forestOutside\_superset} (a set containing a feedback vertex set is one).
 \item \texttt{Vega.Modulator} formalizes the choice at a set $I\subseteq X$.
@@ -158,9 +215,296 @@ The modules of the Lean~4 project~\cite{VegaVega2026} formalize the following st
 \item \texttt{Vega.C0} formalizes Theorem~\ref{thm:additive} for an arbitrary family $K$ of choices: \texttt{IsC0Output}, \texttt{c0\_isDominating}, \texttt{c0\_additive}, \texttt{c0\_one\_plus\_eps}, \texttt{c0\_ratio}, \texttt{c0\_guided} and \texttt{c0\_forest\_optimal}.
 \item \texttt{Vega.Furones} formalizes the last statement of Theorem~\ref{thm:additive}: \texttt{furones\_additive}, \texttt{furones\_guided}, \texttt{furones\_one\_plus\_eps} and \texttt{furones\_forest\_optimal}.
 \item \texttt{Vega.Checks} formalizes Theorem~\ref{thm:checks} (\texttt{check\_sandwich}, \texttt{check\_forest\_exact}, \texttt{check\_family\_le}, \texttt{check\_row}); \texttt{BestOnHalf} states the last measured result.
-\item \texttt{Vega.Sqrt} formalizes Theorem~\ref{thm:sqrtfurones} (\texttt{furones\_sqrt\_additive}, \texttt{furones\_sqrt\_ratio}), the checks of \texttt{car\_sqrt.py} (\texttt{sqrt\_row}) and Proposition~\ref{prop:padded} (\texttt{IsPadded}, \texttt{padded\_c0\_card}, \texttt{padded\_ratio}; the equality $\gamma(G)=\gamma(H)+1$ is not formalized), and states the measured results of the section as propositions about rows (\texttt{SqrtRow.PaddedC0}, \texttt{FuronesWithinOne}, \texttt{PlantedC0NotOptimal}, \texttt{SqrtPerUnitBelow}), which are data and not proved. Corollary~\ref{cor:sqrthard} is not formalized.
+\item \texttt{Vega.Sqrt} formalizes Theorem~\ref{thm:sqrtfurones} (\texttt{furones\_sqrt\_additive}, \texttt{furones\_sqrt\_ratio}), the checks of \texttt{car\_sqrt.py} (\texttt{sqrt\_row}) and the first part of Proposition~\ref{prop:padded} (\texttt{IsPadded}, \texttt{padded\_c0\_card}, \texttt{padded\_ratio}), and states the measured results of the section as propositions about rows (\texttt{SqrtRow.PaddedC0}, \texttt{FuronesWithinOne}, \texttt{PlantedC0NotOptimal}, \texttt{SqrtPerUnitBelow}), which are data and not proved. Corollary~\ref{cor:sqrthard} is the case $\delta=\tfrac12$ of Proposition~\ref{prop:hardformal}.
+\item \texttt{Vega.TreeDP} formalizes the dynamic program of Lemma~\ref{lem:dp}. A rooted forest is the type \texttt{RF}, with \texttt{RF.cons r cs rest} the tree with root $r$ and forest of children \texttt{cs} followed by the trees \texttt{rest}; \texttt{RF.Ok} states that every vertex is dominated by $\mathrm{near}$, by itself, by its parent or by a child. The program \texttt{agg} returns for a forest the four values $A$, $B$, $C$ and $E$, with \texttt{none} for $\infty$ and \texttt{step} computing $f_0$, $f_1$, $f_2$, $\min(f_0,f_1)$ and $\min(f_0,f_1,f_2)$ of a tree from the values of its children. The minimum over the children of $f_0(c)-m(c)$ is evaluated by the fold $E(\emptyset)=\infty$, $E(t,T)=\min(f_0(t)+C(T),\,f_1(t)+E(T))$ over the list of trees. \texttt{agg\_correct} proves that $A$, $B$, $C$ and $E$ are the minimum sizes of the sets $D$ with, respectively, \texttt{Ok} with the parent of the roots in $D$; \texttt{Ok} with no root in $D$; \texttt{Ok} without the parent; \texttt{Ok} without the parent and a root in $D$. \texttt{IsRooted} states that a rooted forest is a spanning forest of $G-X$, \texttt{forestPart\_iff} that a set of vertices outside $X$ is a solution of the forest part exactly when it passes \texttt{Ok}, and \texttt{dp\_minimum} that the value $C$ is the size of a minimum solution (\texttt{IsMinForestPart}) and is at most the size of every solution. \texttt{dp\_calls} states that the program makes $2|V(G-X)|+1$ calls, each of a constant number of additions and minima.
+\item \texttt{Vega.Costs} formalizes the computation of $\mathrm{near}$, $P_I$ and $S_I$ from the adjacency lists. \texttt{markNear} marks the neighbours of a set by reading its adjacency lists and \texttt{mem\_markNear} proves that a vertex is marked exactly when it has a neighbour in the set; \texttt{pendingOf} computes $P_I$ from the marks of $I$ and of $D$ and \texttt{pendingOf\_isPending} proves that it is the pending set; \texttt{scanCost} is the sum of the degrees of the scanned vertices, and \texttt{scanCost\_le} bounds it by $2m$; \texttt{buildCost\_le} bounds the steps for $\mathrm{near}$, $P_I$ and $S_I$ by $4m+2n$.
+\item \texttt{Vega.Roots} proves that the rooted forest exists. A finite acyclic graph with $n\ge1$ vertices has at most $n-1$ edges (\texttt{acyclic\_edges\_lt}: it is contained in a maximal acyclic graph, which is connected, hence a tree), hence a vertex with at most one neighbour (\texttt{exists\_degree\_le\_one}, \texttt{exists\_leaf}). \texttt{RF.attach} attaches a vertex under a vertex of a rooted forest and \texttt{RF.attach\_spec} gives the vertices, the distinctness and the parent relation of the result. \texttt{exists\_rooted\_on} builds by induction on the number of vertices a rooted forest of every vertex set inducing a forest, \texttt{exists\_rooted} gives \texttt{IsRooted G X F} when $G-X$ is acyclic, and \texttt{dp\_minimum\_forest} states \texttt{dp\_minimum} for a graph with a feedback vertex set $X$ without a given rooted forest.
+\item \texttt{Vega.Peeling} formalizes the correctness of Lemma~\ref{lem:fvs}. The residual multigraph is represented by a simple graph \texttt{S} in which a parallel edge is an additional vertex of degree two, so that a cycle of the multigraph is a cycle of \texttt{S}; \texttt{delSet S Z} is \texttt{S} without the vertices of \texttt{Z}. The inductive predicate \texttt{PeelOK Z S} has the constructors \texttt{empty} (the empty graph), \texttt{leaf} (a vertex with at most one neighbour is removed), \texttt{suppress} (a vertex of degree two whose neighbours are distinct and not adjacent is removed and the edge between them is added), \texttt{fresh} (the same when the neighbours are adjacent, the new edge being a path through a new vertex, that is a parallel edge) and \texttt{cut} (a vertex of \texttt{Z} is removed). \texttt{peel\_acyclic} proves that \texttt{delSet S Z} is acyclic whenever \texttt{PeelOK Z S} holds, with \texttt{acyclic\_pendant}, \texttt{acyclic\_leaf}, \texttt{acyclic\_of\_suppress} (a bridge argument), \texttt{acyclic\_of\_fresh} (a relabelling) and \texttt{acyclic\_suppress\_Z} for the steps, and \texttt{forestOutside\_of\_peel} proves that $G-X$ is a forest when the peeling of $G$ succeeds with the removed vertices in $X$.
+\item \texttt{Vega.Hardness} formalizes the reduction of Proposition~\ref{prop:hard} without the cited theorems. \texttt{padded\_restrict} and \texttt{padded\_gamma} prove that a dominating set of the padded graph restricts to a set of $X$ dominating $X$ with a vertex outside $X$ and that $\gamma(G')=\gamma(H)+1$; \texttt{padded\_ratio\_transfer} proves $|D|\le(2\rho-1)\gamma(H)$ from $|S'|\le\rho(\gamma(H)+1)$, $\rho\ge1$; \texttt{hardness\_size\_bounds} proves $m\le n'^{\delta}$ and $n'\le2m^{1/\delta}$ for $n'=\max(\lceil m^{1/\delta}\rceil,m+2)$ (\texttt{padSize}); \texttt{hardness\_log\_bound} proves $\delta\ln(n'/2)\le\ln m$; \texttt{hardness\_ratio\_chain} proves that $2\rho-1\le(1-\varepsilon)\delta\ln(n'/2)$ implies $2\rho-1\le(1-\varepsilon)\ln m$.
+\item \texttt{Vega.Padded} formalizes Theorem~\ref{thm:paddedcost}: \texttt{padded\_choice\_card} (item~1), \texttt{padded\_guided\_card} (item~2), \texttt{padded\_optimum} (item~3, with \texttt{IsXDominating} and \texttt{IsMinXDominating} for $\gamma_X$), \texttt{padded\_c0\_exact}, \texttt{padded\_c0\_lower} and \texttt{padded\_c0\_seeds} (item~4) and \texttt{padded\_guided\_sandwich} (item~5).
+\item \texttt{Vega.Guided} formalizes Corollary~\ref{cor:guided}: the family of choices (\texttt{seedUnion}, \texttt{seedMajority}, \texttt{seedChoices}, \texttt{guidedFamily}), its size (\texttt{guidedFamily\_card\_le}) and the number of steps of its computations (\texttt{guidedFamily\_cost}), and the bounds of its output (\texttt{c0\_guidedFamily\_additive}, \texttt{c0\_guidedFamily\_le}, \texttt{furones\_guidedFamily\_le}).
+\item \texttt{Vega.Strategy} formalizes Theorem~\ref{thm:strategy} (\texttt{c0\_strategy\_guarantee}): for the family \texttt{guidedFamily X seeds} it states in one theorem the size of the family (\texttt{guidedFamily\_card\_le}), the number of steps of building a choice (\texttt{buildCost\_le}), the number of calls of the dynamic program and the value it returns (\texttt{dp\_calls}, \texttt{dp\_minimum\_forest}), the total number of steps, and the bounds of every output (\texttt{c0\_guidedFamily\_additive}, \texttt{c0\_guidedFamily\_le}).
+\item \texttt{Vega.Refined} formalizes items~1 and~2 of Theorem~\ref{thm:refined}: \texttt{exposed}, \texttt{exposed\_card\_le}, \texttt{pending\_subset\_exposed}, \texttt{choice\_card\_le\_exposed}, \texttt{c0\_exposed}, \texttt{c0\_guidedFamily\_exposed}, \texttt{c0\_guidedFamily\_exact} and \texttt{furones\_guidedFamily\_exact}.
+\item \texttt{Vega.PySteps} formalizes item~3 of Theorem~\ref{thm:refined}: \texttt{pyChoiceSteps} is the number of steps counted by \texttt{\_solve\_choice}, \texttt{pyChoiceSteps\_le} bounds it by $4n+8m$ for $I\subseteq X$, \texttt{guidedFamily\_subset} shows that the choices of the family are subsets of $X$ and \texttt{pyChoiceSteps\_total} bounds the steps of the whole family by $(s+4)(4n+8m)$. The implementation adds the same quantities to the entries \texttt{steps} and \texttt{step\_bound} of its \texttt{info}, and \texttt{car/car\_steps.py} checks them.
+\item \texttt{Vega.Portfolio} formalizes Proposition~\ref{thm:portfolio}: \texttt{IsPortfolioOutput} is a smallest member of the list of candidates, \texttt{portfolio\_dominating}, \texttt{portfolio\_le\_each}, \texttt{portfolio\_exposed}, \texttt{portfolio\_exact} and \texttt{portfolio\_steps\_linear}. The linear bounds $a_i(n+m)$ of the strategies other than $c_0$ are hypotheses of \texttt{portfolio\_steps\_linear}; they are not proved. The implementation counts the adjacency accesses of every strategy of the portfolio (\texttt{furones/steps.py}, option \texttt{count\_steps}), and \texttt{car/car\_portfolio\_steps.py} reports them.
+\item \texttt{Vega.Twins} formalizes Lemma~\ref{lem:twins}. \texttt{closedNbr} is the closed neighbourhood, \texttt{IsTwinReps} states that a set $R$ has one vertex of each class of true twins, and \texttt{twinQuotient} is the subgraph induced by $R$, to which the quotient is isomorphic. \texttt{twin\_lift}, \texttt{twin\_down} and \texttt{twin\_gamma} give the first two claims and \texttt{twin\_forest} the third (Proposition~\ref{prop:twinsformal}).
+\item \texttt{Vega.Treewidth} formalizes Lemma~\ref{lem:tw} as Proposition~\ref{prop:elim}: \texttt{eliminate} is the elimination of a vertex, \texttt{ElimOK} the elimination of all the vertices of a set with at most $k$ neighbours present at each step, \texttt{elim\_small}, \texttt{forestOutside\_eliminate} and \texttt{elim\_forest} are the steps of the proof and \texttt{treewidth\_of\_forestOutside} is the result.
+\item \texttt{Vega.PadGraph} formalizes the padded graph on $n$ vertices of the proof of Proposition~\ref{prop:hard}: \texttt{padGraph}, \texttt{padX}, \texttt{padCentre}, \texttt{padGraph\_padded}, \texttt{padded\_forestOutside}, \texttt{pad\_dominating} and \texttt{restrict\_dominating} (Proposition~\ref{prop:padreduction}).
+\item \texttt{Vega.CitedResults} states the NP-hardness of the minimum dominating set (\texttt{DominatingSetNPHard}), the theorem of Dinur and Steurer (\texttt{DinurSteurer}), the closure of polynomial time under the padding (\texttt{PaddingClosed}), the equivalence of tree decompositions (\texttt{HasTreeDecomposition}) and elimination orderings (\texttt{TreewidthEquivalence}), the expected linear time of a program with a given number of steps (\texttt{ExpectedLinearTime}), the $O(3^{\mathrm{tw}}n)$ algorithm and its SETH lower bound (\texttt{ThreePowTwUpper}, \texttt{SETHLowerBound}) and the $2$-approximation (\texttt{TwoApprox}) as hypotheses, with the classes of algorithms and running times as parameters, and proves \texttt{hardness\_exact} and \texttt{hardness\_approx}, the two claims of Proposition~\ref{prop:hard} (Proposition~\ref{prop:hardformal}), \texttt{treewidth\_decomposition}, \texttt{buildCost\_expected} and \texttt{dp\_expected} (Proposition~\ref{prop:citedconsequences}).
 \end{itemize}
-The 17 statements compared by \texttt{lake comparator} (\texttt{Challenge.lean} against \texttt{Solution.lean}) are \texttt{choiceOutput\_isDominating}, \texttt{exists\_choiceOutput}, \texttt{choice\_card\_le}, \texttt{c0\_isDominating}, \texttt{c0\_additive}, \texttt{c0\_guided}, \texttt{c0\_forest\_optimal}, \texttt{furones\_additive}, \texttt{furones\_guided}, \texttt{furones\_one\_plus\_eps}, \texttt{furones\_forest\_optimal}, \texttt{check\_sandwich}, \texttt{check\_forest\_exact}, \texttt{check\_family\_le}, \texttt{furones\_sqrt\_additive}, \texttt{furones\_sqrt\_ratio}, \texttt{padded\_c0\_card}.
+\subsection{Statements formalized in Lean}\label{sec:leanstatements}
+Each statement below is proved in the Lean module named before it, and the names of the Lean theorems that prove it are given in parentheses. In all of them $G$ is a graph, $X\subseteq V(G)$, $C$ is a dominating set of $G$, and a set $T$ is an \emph{output of $c_0$ for the family $K$} when $T=S_I$ for a choice $I\in K$, $I\subseteq X$, with $|S_I|\le|S_J|$ for every choice $J\in K$.
+
+\paragraph{\texttt{Vega.Basic} and \texttt{Vega.Modulator}.}
+\begin{proposition}\label{lean:superset}
+If $X$ is a feedback vertex set of $G$ and $X\subseteq Y$, then $Y$ is a feedback vertex set of $G$.
+\end{proposition}
+\begin{proof}
+$G-Y$ is a subgraph of the forest $G-X$. (\texttt{forestOutside\_superset})
+\end{proof}
+\begin{lemma}[Solutions of the forest part]\label{lean:forestpart}
+Let $I\subseteq X$.
+\begin{enumerate}
+\item $C\setminus X$ is a solution of the forest part at $C\cap X$ (\texttt{forestPart\_of\_dominating}) and at $X$ (\texttt{forestPart\_all\_of\_dominating}).
+\item If the forest part at $I$ has a solution, it has a solution of minimum size (\texttt{exists\_minForestPart}).
+\item For every set $D$ there is a set $P$ of the vertices of $X\setminus I$ with no neighbour in $I\cup D$ (\texttt{exists\_pending}), and $|P|\le|X\setminus I|$ (\texttt{pending\_card\_le}).
+\item If the forest part at $I$ has a solution, then $S_I$ exists (\texttt{exists\_choiceOutput}) and is a dominating set of $G$ (\texttt{choiceOutput\_isDominating}).
+\item If $I=C\cap X$, then $|S_I|\le|C|+|X\setminus I|$ (\texttt{choice\_card\_le}); $|S_X|\le|C|+|X|$ (\texttt{choice\_all\_card\_le}).
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+They are the arguments of the proofs of Lemma~\ref{lem:dp} and Theorem~\ref{thm:additive}.
+\end{proof}
+
+\paragraph{\texttt{Vega.C0}, \texttt{Vega.Furones} and \texttt{Vega.Checks}.}
+\begin{theorem}[$c_0$ and Furones for an arbitrary family]\label{lean:c0}
+Let $T$ be an output of $c_0$ for the family $K$ and $S$ a dominating set with $|S|\le|T|$ (for instance the output of Furones).
+\begin{enumerate}
+\item $T$ is a dominating set of $G$ (\texttt{c0\_isDominating}).
+\item If $X\in K$, then $|T|\le|C|+|X|$ (\texttt{c0\_additive}); if $|X|\le\varepsilon|C|$, then $|T|\le(1+\varepsilon)|C|$ (\texttt{c0\_one\_plus\_eps}); if $|C|>0$, then $|T|\le(1+|X|/|C|)\,|C|$ (\texttt{c0\_ratio}).
+\item If $C\cap X\in K$, then $|T|\le|C|+|X\setminus(C\cap X)|$ (\texttt{c0\_guided}).
+\item If $X=\emptyset\in K$, then $|T|\le|C|$ (\texttt{c0\_forest\_optimal}).
+\item If $X\in K$, then $|S|\le|C|+|X|$ (\texttt{furones\_additive}); if moreover $|X|\le\varepsilon|C|$, then $|S|\le(1+\varepsilon)|C|$ (\texttt{furones\_one\_plus\_eps}); if $C\cap X\in K$, then $|S|\le|C|+|X\setminus(C\cap X)|$ (\texttt{furones\_guided}); if $X=\emptyset\in K$, then $|S|\le|C'|$ for every dominating set $C'$ (\texttt{furones\_forest\_optimal}).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Theorem~\ref{thm:additive} and Lemma~\ref{lean:forestpart}.
+\end{proof}
+\begin{theorem}[Checks]\label{lean:checks}
+Let $T$ be an output of $c_0$ for $K$ with $X\in K$, $T'$ an output for $K'\supseteq K$, $C$ a minimum dominating set and $S$ a dominating set with $|S|\le|T'|$.
+\begin{enumerate}
+\item $\gamma(G)\le|T|\le\gamma(G)+|X|$ (\texttt{check\_sandwich}).
+\item If $X=\emptyset$, then $|T|=\gamma(G)$ (\texttt{check\_forest\_exact}).
+\item $|T'|\le|T|$ for every $K\subseteq K'$ (\texttt{check\_family\_le}).
+\item $\gamma\le|T|\le\gamma+|X|$, $|X|=0\Rightarrow|T|=\gamma$, $|T'|\le|T|$ and $\gamma\le|S|\le|T'|$ (\texttt{check\_row}, the checks of \texttt{car\_almost\_tree.py} on a row $(|X|,\gamma,|T|,|T'|,|S|)$).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Theorem~\ref{thm:checks}.
+\end{proof}
+
+\paragraph{\texttt{Vega.Sqrt}.}
+\begin{lemma}\label{lean:sqrtarith}
+If $c\ge2$ and $s\ge2$, then $c+s\le s\,c$. (\texttt{sqrt\_add\_le\_mul})
+\end{lemma}
+\begin{theorem}[Furones at $\lfloor\sqrt n\rfloor$]\label{lean:sqrt}
+Let $T$ be an output of $c_0$ for $K\ni X$, $|X|\le\lfloor\sqrt n\rfloor$, and $S$ a dominating set with $|S|\le|T|$. Then $|S|\le|C|+\lfloor\sqrt n\rfloor$ (\texttt{furones\_sqrt\_additive}); if $\lfloor\sqrt n\rfloor\ge2$ and $|C|\ge2$, then $|S|\le\lfloor\sqrt n\rfloor\,|C|$ (\texttt{furones\_sqrt\_ratio}); if $C$ is a minimum dominating set, the row $(n,|X|,\gamma,|T|,|S|)$ satisfies the checks of \texttt{car\_sqrt.py}, namely $|X|\le\lfloor\sqrt n\rfloor$, $\gamma\le|T|\le\gamma+|X|$, $\gamma\le|S|\le|T|$, and $|S|\le\lfloor\sqrt n\rfloor\,\gamma$ when $\gamma\ge2$ and $\lfloor\sqrt n\rfloor\ge2$ (\texttt{sqrt\_row}).
+\end{theorem}
+\begin{proof}
+Theorem~\ref{thm:sqrtfurones}.
+\end{proof}
+\begin{proposition}[Padded graphs]\label{lean:padded0}
+Let $G$ be a padded graph with modulator $X$ and centre $c$, that is, $c\notin X$, every vertex outside $X$ is $c$ or adjacent to $c$, no edge joins $X$ to a vertex outside $X$, and no two vertices outside $X\cup\{c\}$ are adjacent (\texttt{IsPadded}). If $I=X$ or $I=\emptyset$, the set $S_I$ has $|X|+1$ vertices (\texttt{padded\_c0\_card}); if $T$ has $|X|+1$ vertices and $|C|=2$, then $|T|=\tfrac{|X|+1}{2}\,|C|$ (\texttt{padded\_ratio}).
+\end{proposition}
+\begin{proof}
+Proposition~\ref{prop:padded}.
+\end{proof}
+
+\paragraph{\texttt{Vega.Padded}.}
+\begin{lemma}\label{lean:padded}
+Let $G$ be a padded graph with modulator $X$ and centre $c$, $I\subseteq X$.
+\begin{enumerate}
+\item $\{c\}$ is a solution of the forest part at every $I$ (\texttt{padded\_centre\_forestPart}) and a minimum solution has exactly one vertex (\texttt{padded\_forestPart\_card}).
+\item If $T$ is the set of the choice $I$, then $|T|=|I|+1+|P_I|$ (\texttt{padded\_choice\_card}); if $I=C\cap X$, then $|T|=|C\cap X|+1$ (\texttt{padded\_guided\_card}).
+\item If $T$ is an output of $c_0$ for $K$ and keeps the choice $I$, then $|T|=|I|+1+|P_I|$ and $|T|\le|J|+1+|P_J|$ for every choice $J\in K$ (\texttt{padded\_c0\_exact}); if $|J|+|P_J|\ge r$ for every choice $J\in K$, then $|T|\ge r+1$ (\texttt{padded\_c0\_lower}).
+\item If every member of $K$ is $X$, $\emptyset$ or a set $C_j\cap X$ for one of the dominating sets $C_1,\dots,C_s$, and $X$ and all the $C_j\cap X$ are in $K$, then $|T|=|X|+1$ or $|T|=|C_j\cap X|+1$ for some $j$, and $|T|\le|X|+1$, $|T|\le|C_j\cap X|+1$ for every $j$ (\texttt{padded\_c0\_seeds}).
+\item If $n\ge2|X|+2$ and $J$ is a smallest subset of $X$ that dominates $X$, then $\{c\}\cup J$ is a minimum dominating set, of $|J|+1$ vertices (\texttt{padded\_optimum}); if $C\cap X\in K$, then $|J|+1\le|T|\le|C\cap X|+1$ (\texttt{padded\_guided\_sandwich}).
+\item If $n\ge2|X|+2$, $J$ is a smallest subset of $X$ dominating $X$, $X\subseteq C_j$ for every $j$, and every member of $K$ is $X$, $\emptyset$ or some $C_j\cap X$, then every output $T$ of $c_0$ for $K$ has $|T|=|X|+1$, while $\{c\}\cup J$ is a minimum dominating set of $|J|+1$ vertices; the ratio of the output to the optimum is $(|X|+1)/(|J|+1)$ (\texttt{padded\_seeds\_lower}).
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Theorem~\ref{thm:paddedcost}.
+\end{proof}
+
+\paragraph{\texttt{Vega.Guided}.}
+\begin{proposition}[The family of choices]\label{lean:guided}
+Let $K$ be the family of $X$, $\emptyset$, the sets $C_j\cap X$, the vertices of $X$ in at least one of $C_1,\dots,C_s$ and those in at least half of them (\texttt{seedUnion}, \texttt{seedMajority}, \texttt{seedChoices}, \texttt{guidedFamily}). Then $X\in K$ (\texttt{X\_mem\_guidedFamily}), $\emptyset\in K$ (\texttt{empty\_mem\_guidedFamily}), $C_j\cap X\in K$ (\texttt{inter\_mem\_guidedFamily}), $|K|\le s+4$ (\texttt{guidedFamily\_card\_le}), $|K|(n+m)\le(s+4)(n+m)$ (\texttt{guidedFamily\_cost}); the output $T$ of $c_0$ for $K$ has $|T|\le|C|+|X|$ (\texttt{c0\_guidedFamily\_additive}) and $|T|\le|C_j|+|X\setminus(C_j\cap X)|$ for every $C_j$ (\texttt{c0\_guidedFamily\_le}), and a dominating set $S$ with $|S|\le|T|$ has $|S|\le|C_j|+|X\setminus(C_j\cap X)|$ (\texttt{furones\_guidedFamily\_le}).
+\end{proposition}
+\begin{proof}
+Corollary~\ref{cor:guided}.
+\end{proof}
+
+\paragraph{\texttt{Vega.TreeDP}.}
+A \emph{rooted forest} $F$ is a finite list of rooted trees, each given by its root $r$ and the forest $cs$ of the subtrees of its children (\texttt{RF}); $V(F)$, $\mathrm{roots}(F)$, $|F|$ and $\mathrm{calls}(F)$ are its vertex set, its roots, its number of vertices counted with multiplicity and the number of calls of the recursion (\texttt{verts}, \texttt{roots}, \texttt{size}, \texttt{calls}); $u$ is the \emph{parent} of $v$ when $v$ is a root of the children of a tree with root $u$ (\texttt{Par}); $F$ is \emph{distinct} when no vertex occurs twice (\texttt{Distinct}). For a set $D$, a map $\mathrm{near}$ to $\{\text{true},\text{false}\}$ and a proposition $p$ (``the parent of the roots is in $D$''), $F$ satisfies $\mathrm{Ok}(D,p)$ when for every tree with root $r$ and children $cs$ one has: $\mathrm{near}(r)$, or $r\in D$, or $p$, or a root of $cs$ is in $D$; and $cs$ satisfies $\mathrm{Ok}(D,r\in D)$; and the other trees satisfy $\mathrm{Ok}(D,p)$ (\texttt{RF.Ok}). The number of vertices of $D$ in $F$ is \texttt{cnt}. The values of the program are in $\mathbb{N}\cup\{\infty\}$, with \texttt{none} for $\infty$ (\texttt{optAdd}, \texttt{optMin}). For $U\subseteq V$ and a cost on sets, $k$ is the \emph{optimum on $U$ for a property $P$} when every $D\subseteq U$ with $P$ has cost at least $k$ and, if $k<\infty$, some $D\subseteq U$ with $P$ has cost $k$ (\texttt{IsOptOn}); $P$ \emph{depends only on $U$} when membership of $D$ in $P$ is preserved by changing $D$ outside $U$ (\texttt{Dep}). The four properties of the program are
+\begin{align*}
+A(F)&=\mathrm{Ok}(D,\text{true}), & B(F)&=\mathrm{Ok}(D,\text{false})\wedge\text{no root of }F\text{ is in }D,\\
+C(F)&=\mathrm{Ok}(D,\text{false}), & E(F)&=\mathrm{Ok}(D,\text{false})\wedge\text{some root of }F\text{ is in }D
+\end{align*}
+(\texttt{PA}, \texttt{PB}, \texttt{PC}, \texttt{PE}); for a tree with root $r$ and children $cs$, $Q_0$ is ``$r\in D$ and $A(cs)$'', $Q_1$ is ``$r\notin D$, $cs$ satisfies $\mathrm{Ok}(D,\text{false})$, and $\mathrm{near}(r)$ or a root of $cs$ is in $D$'', and $Q_2$ is ``$r\notin D$, not $\mathrm{near}(r)$, and $B(cs)$'' (\texttt{Q0}, \texttt{Q1}, \texttt{Q2}).
+\begin{lemma}[Values]\label{lean:values}
+Let $a,b\in\mathbb{N}\cup\{\infty\}$ and $n\in\mathbb{N}$. If $a=n$ or $b=n$, then $\min(a,b)$ is some $n'\le n$ (\texttt{optMin\_left}, \texttt{optMin\_right}); if $\min(a,b)=n$, then $a=n$ or $b=n$ (\texttt{optMin\_eq}); if $a+b=n$, then $a=x$, $b=y$ and $n=x+y$ for some $x,y\in\mathbb{N}$ (\texttt{optAdd\_eq}).
+\end{lemma}
+\begin{lemma}[Optima]\label{lean:optima}
+\begin{enumerate}
+\item If $P$ and $Q$ are equivalent, an optimum for $P$ is an optimum for $Q$ (\texttt{opt\_congr}); the optimum for a false property is $\infty$ (\texttt{opt\_false}); if $a$ and $b$ are optima for $P$ and $Q$, then $\min(a,b)$ is an optimum for $P\vee Q$ (\texttt{opt\_or}); if $P$ and $Q$ depend only on $U$, so does $P\vee Q$ (\texttt{dep\_or}).
+\item Let $r\notin V(cs)$, $P$ depend only on $V(cs)$ and $k$ be the optimum of $\mathrm{cnt}$ on $V(cs)$ for $P$. Then $1+k$ is the optimum on $\{r\}\cup V(cs)$ of the number of vertices of $D$ in the tree $(r,cs)$ for ``$r\in D$ and $P$'' (\texttt{lift\_in}), and $k$ is the optimum for ``$r\notin D$ and $P$'' (\texttt{lift\_out}).
+\item Let $(r,cs)$ followed by $rest$ be distinct, $Q$ depend only on $\{r\}\cup V(cs)$ with optimum $q$, and $R$ depend only on $V(rest)$ with optimum $p$. Then $q+p$ is the optimum of $\mathrm{cnt}$ on the forest for $Q\wedge R$ (\texttt{comp\_opt}).
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Direct from the definition of the optimum; in item~3 a set satisfying $Q\wedge R$ is the union of two disjoint parts, one in each of the two vertex sets.
+\end{proof}
+\begin{lemma}[Rooted forests]\label{lean:forests}
+\begin{enumerate}
+\item $\mathrm{roots}(F)\subseteq V(F)$, and a parent and its child are vertices of $F$ (\texttt{roots\_subset}, \texttt{par\_mem}).
+\item $\mathrm{cnt}$ and the count over a tree depend on $D$ only through $V(F)$ and $\{r\}\cup V(cs)$ (\texttt{cnt\_congr}, \texttt{tcnt\_congr}); if $F$ is distinct and $D\subseteq V(F)$, then $\mathrm{cnt}(D)=|D|$ (\texttt{cnt\_eq\_card}); if $r\notin S\cup R$, $S\cap R=\emptyset$ and $D\subseteq\{r\}\cup S\cup R$, then $|D|=[r\in D]+|D\cap S|+|D\cap R|$ (\texttt{card\_split}).
+\item $\mathrm{calls}(F)=2|F|+1$ (\texttt{calls\_eq}), and $|F|=|V(F)|$ when $F$ is distinct (\texttt{size\_eq\_card}).
+\item $\mathrm{Ok}$ depends on $D$ only through $V(F)$, and on $p$ only through its truth value (\texttt{ok\_congr}, \texttt{ok\_prop\_congr}); if $F$ is distinct, $\mathrm{Ok}(D,p)$ holds exactly when every $v\in V(F)$ satisfies: $\mathrm{near}(v)$, or $v\in D$, or ($p$ and $v$ is a root), or some $u\in D$ is the parent or a child of $v$ (\texttt{ok\_iff}).
+\end{enumerate}
+\end{lemma}
+\begin{lemma}[Decomposition]\label{lean:decomp}
+For a tree $(r,cs)$ followed by $rest$,
+\begin{align*}
+A&\iff (Q_0\vee Q_1\vee Q_2)\wedge A(rest), & B&\iff Q_1\wedge B(rest),\\
+C&\iff (Q_0\vee Q_1)\wedge C(rest), & E&\iff (Q_0\wedge C(rest))\vee(Q_1\wedge E(rest))
+\end{align*}
+(\texttt{eq\_PA}, \texttt{eq\_PB}, \texttt{eq\_PC}, \texttt{eq\_PE}), and $A,B,C,E$ of a forest depend only on its vertices, and $Q_0,Q_1,Q_2$ only on $\{r\}\cup V(cs)$ (\texttt{dep\_PA}, \texttt{dep\_PB}, \texttt{dep\_PC}, \texttt{dep\_PE}, \texttt{dep\_Q0}, \texttt{dep\_Q1}, \texttt{dep\_Q2}).
+\end{lemma}
+\begin{lemma}[Values of a tree]\label{lean:tree}
+Let $r\notin V(cs)$ and let $x=(a,b,c,e)$ be optima of $A,B,C,E$ of $cs$. Then $f_0=1+a$ is an optimum of $Q_0$, $f_1$ ($=c$ if $\mathrm{near}(r)$, and $e$ otherwise) is an optimum of $Q_1$, and $f_2$ ($=\infty$ if $\mathrm{near}(r)$, and $b$ otherwise) is an optimum of $Q_2$, over the sets of $\{r\}\cup V(cs)$ with the count of the tree (\texttt{tf0}, \texttt{tf1}, \texttt{tf2}, \texttt{tree\_opts}); \texttt{tm} and \texttt{tbest} are $\min(f_0,f_1)$ and $\min(f_0,f_1,f_2)$.
+\end{lemma}
+\begin{theorem}[The dynamic program]\label{lean:dp}
+\begin{enumerate}
+\item For a distinct rooted forest $F$, the four values $(A,B,C,E)$ returned by the program \texttt{agg} (with \texttt{step}: $A=\mathrm{tbest}(x)+A(rest)$, $B=f_1(x)+B(rest)$, $C=\mathrm{tm}(x)+C(rest)$, $E=\min(f_0(x)+C(rest),\,f_1(x)+E(rest))$, and $(0,0,0,\infty)$ on the empty forest) are optima of $\mathrm{cnt}$ on $V(F)$ for $A$, $B$, $C$, $E$ (\texttt{agg\_correct}).
+\item Let $F$ be a rooted forest of $G-X$ (\texttt{IsRooted}) and $\mathrm{near}(v)$ hold exactly when $v$ has a neighbour in $I$. For $D\subseteq V(F)$, $D$ is a solution of the forest part at $I$ exactly when $\mathrm{Ok}(D,\text{false})$ (\texttt{forestPart\_iff}). The value $C$ is a number $k$ that is the size of a minimum solution of the forest part at $I$ and is at most the size of every solution (\texttt{dp\_minimum}), and $\mathrm{calls}(F)=2|V(F)|+1$ (\texttt{dp\_calls}).
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Item~1 is by induction on the forest, with Lemmas~\ref{lean:values} to~\ref{lean:tree}. Item~2 is Lemma~\ref{lem:dp}.
+\end{proof}
+
+\paragraph{\texttt{Vega.Roots}.}
+\begin{lemma}[Attaching a vertex]\label{lean:attach}
+Let $F$ be distinct, $w\in V(F)$ and $v\notin V(F)$. Attaching $v$ as the first child of $w$ (\texttt{RF.attach}) gives a forest with vertex set $V(F)\cup\{v\}$ that is distinct, whose parent relation is that of $F$ together with the pair $(w,v)$ (\texttt{attach\_spec}). The roots do not change (\texttt{roots\_attach}), and nothing changes if $w\notin V(F)$ (\texttt{attach\_of\_not\_mem}).
+\end{lemma}
+\begin{proof}
+By induction on $F$, in the cases where $w$ is the root of the first tree, or lies in its children, or in the other trees (\texttt{attach\_cons\_eq}, \texttt{attach\_cons\_ne}, \texttt{attach\_spec\_eq}, \texttt{attach\_spec\_cs}, \texttt{attach\_spec\_rest}).
+\end{proof}
+\begin{lemma}[Acyclic graphs]\label{lean:acyclic}
+A finite acyclic graph on $n\ge1$ vertices has at most $n-1$ edges (\texttt{acyclic\_edges\_lt}) and a vertex of degree at most $1$ (\texttt{exists\_degree\_le\_one}). If $S$ is nonempty and induces a forest (\texttt{ForestOn}), some $v\in S$ has at most one neighbour in $S$ (\texttt{exists\_leaf}), and every subset of $S$ induces a forest (\texttt{forestOn\_subset}).
+\end{lemma}
+\begin{proof}
+A maximal acyclic graph containing the given one is connected, otherwise an edge between two components can be added, so it is a tree with $n-1$ edges. If every vertex had degree at least $2$ the sum of the degrees would be at least $2n>2(n-1)$.
+\end{proof}
+\begin{proposition}[Choice of roots]\label{lean:roots}
+If $S$ induces a forest in $G$, there is a distinct rooted forest with vertex set $S$ whose parent pairs are edges of $G$ and such that every edge of $G$ inside $S$ joins a vertex to its parent (\texttt{exists\_rooted\_on}). If $X$ is a feedback vertex set of $G$ there is a rooted forest of $G-X$ (\texttt{exists\_rooted}), and for such $G$ the dynamic program returns the size of a minimum solution of the forest part at $I$ without a forest being given (\texttt{dp\_minimum\_forest}).
+\end{proposition}
+\begin{proof}
+By induction on $|S|$: remove a vertex with at most one neighbour in $S$ (Lemma~\ref{lean:acyclic}), root the rest, and attach the vertex under its neighbour if it has one (Lemma~\ref{lean:attach}), or as a new tree otherwise.
+\end{proof}
+
+\paragraph{\texttt{Vega.Costs}.}
+\begin{proposition}[Cost of the choices]\label{lean:costs}
+Let $G$ have $n$ vertices and $m$ edges, and $I,D,X\subseteq V(G)$. Reading the adjacency lists of the vertices of $I$ marks (\texttt{markNear}) exactly the vertices with a neighbour in $I$ (\texttt{mem\_markNear}); this reads $\sum_{x\in I}\deg(x)$ entries (\texttt{scanCost}), at most $2m$ (\texttt{scanCost\_le}), and marks at most that many vertices (\texttt{markNear\_card\_le}). The set of the vertices of $X$ that are not in $I$ and are unmarked by $I$ and by $D$ (\texttt{pendingOf}) is the pending set $P_I$ (\texttt{pendingOf\_isPending}). The two scans, the pass over $X$ and the assembly of $S_I$ take at most $4m+2n$ steps in all (\texttt{buildCost}, \texttt{buildCost\_le}).
+\end{proposition}
+\begin{proof}
+Each edge appears in two adjacency lists, so a scan reads at most $2m$ entries; the pass over $X$ and the assembly of $I\cup D\cup P_I$ take at most $n$ steps each.
+\end{proof}
+
+\paragraph{\texttt{Vega.Peeling}.}
+For a graph $S$ and a set $Z$ of vertices, $S\setminus Z$ is $S$ without the vertices of $Z$ (\texttt{delSet}). The predicate $\mathrm{Peel}_Z(S)$ is the least predicate such that: it holds for the empty graph; it holds for $S$ if it holds for $S\setminus\{v\}$ where $v$ has at most one neighbour (\texttt{leaf}); it holds for $S$ if it holds for $(S\setminus\{v\})+yz$ where $v$ has exactly the distinct neighbours $y,z$, which are not adjacent (\texttt{suppress}); it holds for $S$ if it holds for $(S\setminus\{v\})+yt+tz$ where $v$ has the neighbours $y,z$ and no other, $t\neq v$ is an isolated vertex of $S$ and $t\notin Z$ (\texttt{fresh}); it holds for $S$ if it holds for $S\setminus\{b\}$ with $b\in Z$ (\texttt{cut}) (\texttt{PeelOK}).
+\begin{lemma}[Steps of the peeling]\label{lean:peelsteps}
+\begin{enumerate}
+\item If $T$ is acyclic and $v$ has no neighbour in $T$, then $T+va$ is acyclic (\texttt{acyclic\_pendant}).
+\item If $(S\setminus\{v\})\setminus Z$ is acyclic and any two neighbours of $v$ outside $Z$ are equal, then $S\setminus Z$ is acyclic (\texttt{acyclic\_leaf}).
+\item If $v$ has the distinct non-adjacent neighbours $y,z$ and no other, and $(S\setminus\{v\})+yz$ is acyclic, then $S$ is acyclic (\texttt{acyclic\_of\_suppress}); if $((S\setminus\{v\})+yz)\setminus Z$ is acyclic then $S\setminus Z$ is acyclic (\texttt{acyclic\_suppress\_Z}).
+\item If $v$ has the neighbours $y,z$ and no other, $t\neq v$ is isolated in $S$, $t\notin Z$ and $((S\setminus\{v\})+yt+tz)\setminus Z$ is acyclic, then $S\setminus Z$ is acyclic (\texttt{acyclic\_of\_fresh}).
+\item A subgraph of an acyclic graph is acyclic (\texttt{acyclic\_of\_le}), and $\setminus$ is monotone and satisfies $(S\setminus Z)\setminus\{b\}=S\setminus Z$ for $b\in Z$ (\texttt{delSet\_adj}, \texttt{delSet\_delSet}, \texttt{delSet\_mono}).
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+For item~3, a cycle of $S$ through $v$ passes through $y$ and $z$ and gives a cycle of $(S\setminus\{v\})+yz$, and a cycle avoiding $v$ is already in $(S\setminus\{v\})+yz$. For item~4 the vertex $t$ takes the place of $v$.
+\end{proof}
+\begin{proposition}[Peeling]\label{lean:peel}
+If $\mathrm{Peel}_Z(S)$, then $S\setminus Z$ is acyclic (\texttt{peel\_acyclic}). If $G$ is a graph on $V$, $X\subseteq V$ and $\mathrm{Peel}_{\mathrm{inl}(X)}$ holds for the image of $G$ in $V\oplus\mathbb{N}$ under the first injection, then $X$ is a feedback vertex set of $G$ (\texttt{forestOutside\_of\_peel}).
+\end{proposition}
+\begin{proof}
+By induction on the derivation of $\mathrm{Peel}_Z(S)$, with Lemma~\ref{lean:peelsteps}. The second claim is the first one applied to the image of $G$, since $G-X$ embeds in its image without $\mathrm{inl}(X)$.
+\end{proof}
+
+\paragraph{\texttt{Vega.Hardness}.}
+Here $\mathrm{padSize}(\delta,m)=\max(\lceil m^{1/\delta}\rceil,\,m+2)$ (\texttt{padSize}), $\gamma_X(G)$ is the least size of a set of vertices of $X$ dominating $X$ (\texttt{IsXDominating}, \texttt{IsMinXDominating}).
+\begin{lemma}[Padded graphs]\label{lean:hard}
+Let $G$ be a padded graph with modulator $X$ and centre $c$.
+\begin{enumerate}
+\item If $S$ is a dominating set of $G$, then $S\cap X$ dominates $X$ and $S\setminus X\neq\emptyset$ (\texttt{padded\_restrict}).
+\item If $J$ is a minimum set of $X$ dominating $X$, then $J\cup\{c\}$ is a minimum dominating set of $G$ and has $|J|+1$ vertices (\texttt{padded\_gamma}).
+\item If $X\ne\emptyset$, $S$ is a dominating set of $G$, $J$ is a minimum set of $X$ dominating $X$, $\rho\ge1$ and $|S|\le\rho(|J|+1)$, then $S\cap X$ dominates $X$ and $|S\cap X|\le(2\rho-1)|J|$ (\texttt{padded\_ratio\_transfer}).
+\end{enumerate}
+\end{lemma}
+\begin{lemma}[Sizes]\label{lean:sizes}
+Let $0<\delta\le1$, $m\ge2$ and $n'=\mathrm{padSize}(\delta,m)$. Then $m\le n'^{\delta}$ and $n'\le2m^{1/\delta}$ (\texttt{hardness\_size\_bounds}); $\delta\ln(n'/2)\le\ln m$ (\texttt{hardness\_log\_bound}); and if $\varepsilon\le1$ and $2\rho-1\le(1-\varepsilon)\,\delta\ln(n'/2)$, then $2\rho-1\le(1-\varepsilon)\ln m$ (\texttt{hardness\_ratio\_chain}).
+\end{lemma}
+
+\paragraph{\texttt{Vega.PadGraph} (Proposition~\ref{prop:padreduction}).}
+For $m<n$ and a graph $H$ on $\{0,\dots,m-1\}$, the graph $\mathrm{pad}_{m,n}(H)$ on $\{0,\dots,n-1\}$ has the edges of $H$ and the edges from $m$ to every vertex above $m$ (\texttt{padGraph}); $\mathrm{padX}$ is the set of the vertices below $m$ and the centre is $m$.
+\begin{proposition}\label{prop:padreduction}
+Let $H$ be a graph on $m$ vertices and $m<n$.
+\begin{enumerate}
+\item $\mathrm{pad}_{m,n}(H)$ is a padded graph with modulator $\mathrm{padX}$ of $m$ vertices and centre $m$ (\texttt{padGraph\_padded}, \texttt{card\_padX}); every padded graph has its modulator as a feedback vertex set (\texttt{padded\_forestOutside}).
+\item If $m+2\le n$ and $C$ dominates $H$, then $\{m\}\cup C$ dominates $\mathrm{pad}_{m,n}(H)$ and has at most $|C|+1$ vertices (\texttt{pad\_dominating}).
+\item If $m+2\le n$ and $S$ dominates $\mathrm{pad}_{m,n}(H)$, then the vertices of $S$ below $m$ dominate $H$ and are at most $|S|-1$ in number (\texttt{restrict\_dominating}).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+A vertex above $m$ is adjacent to $m$ only, so the graph without $\mathrm{padX}$ is a star with centre $m$ and isolated vertices (\texttt{acyclic\_of\_leaf\_edges}). For item~3, every vertex of $H$ is dominated by a vertex of $S$ below $m$ or by $m$, and a vertex above $m$ is in $S$ or adjacent to $m$ only (\texttt{padGraph\_adj\_inner}, \texttt{padGraph\_adj\_outer}, \texttt{padGraph\_adj\_centre}, \texttt{padGraph\_not\_adj\_mixed}).
+\end{proof}
+
+\paragraph{\texttt{Vega.CitedResults} (Proposition~\ref{prop:hardformal}).}
+Let $\mathcal{P}$ be a class of algorithms that take $m$ and a graph on $m$ vertices and return a set of vertices, $\mathcal{P}_X$ the same for algorithms that also take a set of vertices, and $\Pi$ a proposition standing for $\mathrm{P}=\mathrm{NP}$ (\texttt{DSAlg}, \texttt{DSAlgFVS}); these are parameters.
+\begin{description}
+\item[(H1)] \emph{Garey and Johnson~\cite{GareyJohnson1979}.} If some algorithm of $\mathcal{P}$ returns a dominating set of every graph, minimum on the graphs with at least $m_0$ vertices, then $\Pi$ (\texttt{DominatingSetNPHard}).
+\item[(H2)] \emph{Dinur and Steurer~\cite{DinurSteurer2014}.} For every $\varepsilon>0$, if some algorithm of $\mathcal{P}$ returns a dominating set of every graph, of at most $(1-\varepsilon)\ln m$ times the minimum on the graphs with at least $m_0$ vertices, then $\Pi$ (\texttt{DinurSteurer}).
+\item[(H3)] If $B\in\mathcal{P}_X$, the algorithm that pads a graph $H$ on $m\ge2$ vertices to $n'=\mathrm{padSize}(\delta,m)$ vertices, runs $B$ with the modulator $\mathrm{padX}$ and keeps the vertices of the answer below $m$ is in $\mathcal{P}$ (\texttt{PaddingClosed}, \texttt{reduceAlg}).
+\end{description}
+\begin{proposition}[Hardness]\label{prop:hardformal}
+Let $0<\delta\le1$ and $B\in\mathcal{P}_X$, and assume (H3).
+\begin{enumerate}
+\item Assume (H1). If for every $n$, graph $G$ on $n$ vertices and feedback vertex set $X$ with $|X|\le n^{\delta}$, $B$ returns a minimum dominating set of $G$, then $\Pi$ (\texttt{hardness\_exact}).
+\item Assume (H2). Let $\varepsilon>0$ and $\rho:\mathbb{N}\to\mathbb{R}$ with $1\le\rho(n)$ and $2\rho(n)-1\le(1-\varepsilon)\,\delta\ln(n/2)$ for $n\ge N$. If for every $n$, $G$ and $X$ as above, $B$ returns a dominating set of $G$ of at most $\rho(n)\,\gamma(G)$ vertices when $n\ge N$, then $\Pi$ (\texttt{hardness\_approx}).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Pad a graph $H$ on $m\ge2$ vertices (Proposition~\ref{prop:padreduction}); $\mathrm{pad}_{m,n'}(H)$ has $m\le n'^{\delta}$ vertices in its modulator (Lemma~\ref{lean:sizes}), so $B$ applies to it. By Lemma~\ref{lean:hard}, $B$'s answer restricted to $H$ is a minimum dominating set of $H$ in item~1, and in item~2 a dominating set of at most $(2\rho-1)\gamma(H)\le(1-\varepsilon)\ln m\,\gamma(H)$ vertices. The restricting algorithm is in $\mathcal{P}$ by (H3), and (H1), respectively (H2), gives $\Pi$.
+\end{proof}
+
+\noindent A \emph{tree decomposition of width at most $k$} of $G$ is a tree $t$ with a set of at most $k+1$ vertices (a bag) at each node such that every vertex and every edge of $G$ is in some bag and, for every vertex $v$, the nodes whose bag contains $v$ induce a connected subgraph of $t$ (\texttt{HasTreeDecomposition}).
+\begin{proposition}[Consequences of the other cited results]\label{prop:citedconsequences}
+\begin{enumerate}
+\item Assume that a graph on a finite vertex type has a tree decomposition of width at most $k$ exactly when $\mathrm{Elim}_k(V,G)$ holds~\cite{Bodlaender1998} (\texttt{TreewidthEquivalence}). If $X$ is a feedback vertex set of $G$, then $G$ has a tree decomposition of width at most $|X|+1$ (\texttt{treewidth\_decomposition}).
+\item Assume that a program with $s$ steps has expected running time at most $c\,s$ with $c\ge0$ (\texttt{ExpectedLinearTime}). Then the expected time of computing $\mathrm{near}$, $P_I$ and $S_I$ is at most $c\,(4m+2n)$ (\texttt{buildCost\_expected}), and that of the dynamic program on a rooted forest $F$ of $G-X$ is at most $c\,(2|V(F)|+1)$ (\texttt{dp\_expected}).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Item~1 is Proposition~\ref{prop:elim} with the equivalence; item~2 is Proposition~\ref{lean:costs} and Theorem~\ref{lean:dp} with $E(s)\le c\,s$.
+\end{proof}
+The remaining cited results are stated as hypotheses and are not used by another Lean statement: the algorithm computing a minimum dominating set from a tree decomposition of width $k$ in time $c\,3^k n$ (\texttt{ThreePowTwUpper}); the statement that an algorithm in time $c\,(3-\varepsilon)^k n^c$ for some $\varepsilon>0$ contradicts the Strong Exponential Time Hypothesis (\texttt{SETHLowerBound}), both from~\cite{LokshtanovMarxSaurabh2011}; and, for every $d$, the algorithm returning a dominating set of at most twice the minimum in time $c\,2^{|X|}n$ when $G-X$ has treewidth at most $d$ (\texttt{TwoApprox}), from~\cite{KoutisWlodarczykZehavi2023}. The classes of algorithms and of running times are parameters of the hypotheses, as $\mathrm{P}$ is in (H1) to (H3).
+
+\paragraph{\texttt{Vega.Twins} (Proposition~\ref{prop:twinsformal}).}
+Two vertices are \emph{true twins} when they have the same closed neighbourhood (\texttt{closedNbr}); $R$ is a \emph{set of representatives} when every vertex has a true twin in $R$ and two true twins in $R$ are equal (\texttt{IsTwinReps}); the \emph{quotient} $G/R$ is the subgraph induced by $R$ (\texttt{twinQuotient}). For a set $D\subseteq R$, $\mathrm{lift}(D)$ is $D$ seen in $V(G)$.
+\begin{proposition}\label{prop:twinsformal}
+Let $R$ be a set of representatives of $G$.
+\begin{enumerate}
+\item If $D$ dominates $G/R$, then $D$ dominates $G$ and $|D|$ is unchanged (\texttt{twin\_lift}, \texttt{liftSet\_card}).
+\item If $C$ dominates $G$, then some dominating set of $G/R$ has at most $|C|$ vertices (\texttt{twin\_down}).
+\item If $D$ is a minimum dominating set of $G/R$, then $D$ is a minimum dominating set of $G$; hence $\gamma(G)=\gamma(G/R)$ (\texttt{twin\_gamma}).
+\item If $X$ is a feedback vertex set of $G$, then $G/R$ has a feedback vertex set of at most $|X|$ vertices (\texttt{twin\_forest}).
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+A vertex is dominated by $D$ exactly when its representative is, because true twins have the same closed neighbourhood, which gives items~1 and~2 (\texttt{closedNbr\_of\_adj}, \texttt{mem\_closedNbr\_self}); item~3 combines them. For item~4, map each vertex of $X$ to its representative; the quotient without the image is an induced subgraph of $G-X$ (\texttt{IsAcyclic.comap}).
+\end{proof}
+
+\paragraph{\texttt{Vega.Treewidth} (Proposition~\ref{prop:elim}).}
+Eliminating $v$ from $S$ with respect to a set $A$ removes $v$ and joins every two neighbours of $v$ in $A\setminus\{v\}$ (\texttt{eliminate}). $\mathrm{Elim}_k(A,S)$ holds when $A=\emptyset$, or when some $v\in A$ has at most $k$ neighbours in $A$ and $\mathrm{Elim}_k(A\setminus\{v\},\text{elimination})$ holds (\texttt{ElimOK}). By Bodlaender~\cite{Bodlaender1998}, a graph has treewidth at most $k$ exactly when $\mathrm{Elim}_k(V,G)$ holds for some elimination ordering of width at most $k$; this equivalence is a hypothesis of \texttt{Vega.CitedResults} (\texttt{TreewidthEquivalence}).
+\begin{proposition}\label{prop:elim}
+If $X$ is a feedback vertex set of $G$, then $\mathrm{Elim}_{|X|+1}(V,G)$ holds (\texttt{treewidth\_of\_forestOutside}); hence $G$ has treewidth at most $|X|+1$ (Lemma~\ref{lem:tw}).
+\end{proposition}
+\begin{proof}
+Eliminate first the vertices outside $X$ in the order of leaves of the forest: such a vertex has at most one neighbour outside $X$ and at most $|X|$ in $X$, so at most $|X|+1$ in all, and eliminating it keeps $G-X$ a forest (\texttt{forestOutside\_eliminate}); when only vertices of $X$ are left, there are at most $|X|+1$ of them (\texttt{elim\_small}); the induction is \texttt{elim\_forest}, with \texttt{forestOn\_of\_outside} and \texttt{exists\_leaf}.
+\end{proof}
+
+The 33 statements compared by \texttt{lake comparator} (\texttt{Challenge.lean} against \texttt{Solution.lean}) are \texttt{choiceOutput\_isDominating}, \texttt{choice\_card\_le}, \texttt{c0\_additive}, \texttt{c0\_guided}, \texttt{furones\_one\_plus\_eps}, \texttt{furones\_sqrt\_additive}, \texttt{guidedFamily\_card\_le}, \texttt{guidedFamily\_cost}, \texttt{c0\_guidedFamily\_le}, \texttt{padded\_choice\_card}, \texttt{padded\_guided\_card}, \texttt{padded\_c0\_exact}, \texttt{padded\_c0\_seeds}, \texttt{padded\_optimum}, \texttt{padded\_guided\_sandwich}, \texttt{padded\_seeds\_lower}, \texttt{c0\_strategy\_guarantee}, \texttt{c0\_forest\_optimal}, \texttt{furones\_forest\_optimal}, \texttt{c0\_ratio}, \texttt{c0\_guidedFamily\_additive}, \texttt{furones\_guidedFamily\_le}, \texttt{furones\_sqrt\_ratio}, \texttt{padded\_c0\_lower}, \texttt{check\_sandwich}, \texttt{c0\_guidedFamily\_exposed}, \texttt{c0\_guidedFamily\_exact}, \texttt{pyChoiceSteps\_total}, \texttt{portfolio\_exposed}, \texttt{portfolio\_exact}, \texttt{portfolio\_steps\_linear}, \texttt{dp\_minimum} and \texttt{dp\_calls}.
 
 \section*{Acknowledgments}
 The author would like to thank Royce Ortiz for his support, which made it possible for the author to have access to the AI tool used in this work. The author used Claude Sonnet 5.5 to assist in deriving the proofs, in writing the Lean 4 formalization, and in preparing this manuscript. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the publication.

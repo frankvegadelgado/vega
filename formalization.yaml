@@ -1,7 +1,7 @@
 version: v0.5
 project:
   name: "Furones on almost-tree graphs"
-  description: "Lean 4 formalization of the paper 'Furones on almost-tree graphs'. For a feedback vertex set X of a graph G (G - X is a forest) and a subset I of X, I together with a smallest set D of vertices outside X that dominates the vertices outside X not dominated by I, and the set P of vertices of X dominated by neither, is a dominating set of G. The strategy c0 keeps the smallest such set over a family K of choices of I (the whole of X, the empty set and the intersections of X with the sets of other strategies; the subsets of X are not enumerated): it is a dominating set with at most |C| + |X| vertices for every dominating set C when X is in K, at most (1 + eps)|C| when |X| <= eps|C|, at most |C| + |X \\ C| when C inter X is in K, and a minimum dominating set on forests; a dominating set no larger than it, such as the Furones output, inherits these bounds. A set containing a feedback vertex set is a feedback vertex set. The tree dynamic program, the linear running time and the hardness results are not formalized."
+  description: "Lean 4 formalization of the paper 'Furones on almost-tree graphs'. For a feedback vertex set X of a graph G (G - X is a forest) and a subset I of X, I together with a smallest set D of vertices outside X that dominates the vertices outside X not dominated by I, and the set P of vertices of X dominated by neither, is a dominating set of G. The strategy c0 keeps the smallest such set over a family K of choices of I (the whole of X, the empty set and the intersections of X with the sets of other strategies; the subsets of X are not enumerated): it is a dominating set with at most |C| + |X| vertices for every dominating set C when X is in K, at most (1 + eps)|C| when |X| <= eps|C|, at most |C| + |X \\ C| when C inter X is in K, and a minimum dominating set on forests; a dominating set no larger than it, such as the Furones output, inherits these bounds. A set containing a feedback vertex set is a feedback vertex set. The tree dynamic program and its call count are formalized; the hardness results are not."
   authors:
     - name: "Frank Vega"
       orcid: "0000-0001-8210-4126"
@@ -55,8 +55,8 @@ main_result:
   name: c0_additive
   paper_theorem: thm:additive
   statement: For a finite simple graph G and a set X of vertices, the output T of c0 for a family K of choices of the part I of the solution inside X (T is the smallest of the sets I union D union P over I in K, D a smallest set of vertices outside X dominating the vertices outside X that I does not dominate, P the vertices of X dominated by neither I nor D) is a dominating set (c0_isDominating). When X is in K, |T| <= |C| + |X| for every dominating set C (c0_additive), |T| <= (1 + eps)|C| when |X| <= eps|C| (c0_one_plus_eps, c0_ratio). When C inter X is in K, |T| <= |C| + |X minus (C inter X)| (c0_guided). When X is empty, |T| <= |C| (c0_forest_optimal). A dominating set S no larger than T, such as the Furones output, has the same bounds (furones_additive, furones_guided, furones_one_plus_eps, furones_forest_optimal).
-  lean_modules: [Vega.Basic, Vega.Modulator, Vega.C0, Vega.Furones, Vega.Checks, Vega.Sqrt]
-  cited_not_formalized: [The tree dynamic program for the minimum dominating set, NP-hardness and the (1 - eps) ln n inapproximability of the minimum dominating set, the SETH lower bound in the treewidth]
+  lean_modules: [Vega.Basic, Vega.Modulator, Vega.C0, Vega.Furones, Vega.Checks, Vega.Sqrt, Vega.Padded, Vega.Guided, Vega.Strategy, Vega.Refined, Vega.PySteps, Vega.Portfolio, Vega.TreeDP, Vega.Costs, Vega.Roots, Vega.Hardness, Vega.Peeling, Vega.Twins, Vega.Treewidth, Vega.PadGraph, Vega.CitedResults]
+  cited_not_formalized: [NP-hardness and the (1 - eps) ln n inapproximability of the minimum dominating set, the SETH lower bound in the treewidth]
 
 modules:
   - name: Vega.Basic
@@ -89,8 +89,82 @@ modules:
     status: formalized
     notes: "furones_sqrt_additive (|S| <= |C| + floor(sqrt n) when |X| <= floor(sqrt n)), furones_sqrt_ratio (|S| <= floor(sqrt n) |C| when |C| >= 2 and floor(sqrt n) >= 2), sqrt_row (the checks of car_sqrt.py hold on every row), IsPadded, padded_c0_card (c0 returns |X| + 1 vertices on a padded graph for I = X and I = empty) and padded_ratio; the measured results of car_sqrt.py and car_sqrt_time.py are stated as propositions about rows (SqrtRow.PaddedC0, FuronesWithinOne, PlantedC0NotOptimal, SqrtPerUnitBelow) and are not proved."
 
+  - name: Vega.Padded
+    path: Vega/Padded.lean
+    status: formalized
+    notes: "padded_choice_card (|S_I| = |I| + 1 + |P_I| on a padded graph for every I), padded_guided_card (|S_I| = |C inter X| + 1 at I = C inter X), padded_c0_exact, padded_c0_lower, padded_c0_seeds (the output of c0 for X, the empty set and the sets C inter X of the seeds has 1 + min(|X|, |C inter X|) vertices), IsXDominating, IsMinXDominating, padded_optimum (the optimum is |J| + 1 for n >= 2|X| + 2) and padded_guided_sandwich."
+
+  - name: Vega.Guided
+    path: Vega/Guided.lean
+    status: formalized
+    notes: "seedUnion, seedMajority, seedChoices, guidedFamily (the family K of c0), guidedFamily_card_le (|K| <= s + 4), guidedFamily_cost (|K|(n + m) <= (s + 4)(n + m)), X_mem_guidedFamily, empty_mem_guidedFamily, inter_mem_guidedFamily, c0_guidedFamily_additive, c0_guidedFamily_le and furones_guidedFamily_le."
+
+  - name: Vega.Costs
+    path: Vega/Costs.lean
+    status: formalized
+    notes: "markNear, mem_markNear, pendingOf, pendingOf_isPending, scanCost, scanCost_le (at most 2m adjacency entries read), buildCost_le (near, P_I and S_I in at most 4m + 2n steps)."
+
+  - name: Vega.Roots
+    path: Vega/Roots.lean
+    status: formalized
+    notes: "acyclic_edges_lt, exists_degree_le_one, exists_leaf, RF.attach, RF.attach_spec, exists_rooted_on, exists_rooted (IsRooted from an acyclic G - X) and dp_minimum_forest."
+
+  - name: Vega.Peeling
+    path: Vega/Peeling.lean
+    status: formalized
+    notes: "delSet, PeelOK, acyclic_pendant, acyclic_leaf, acyclic_of_suppress, acyclic_of_fresh, acyclic_suppress_Z, peel_acyclic and forestOutside_of_peel: the correctness of the feedback vertex set peeling."
+
+  - name: Vega.Hardness
+    path: Vega/Hardness.lean
+    status: formalized
+    notes: "padded_restrict, padded_gamma, padded_ratio_transfer, padSize, hardness_size_bounds, hardness_log_bound and hardness_ratio_chain: the reduction of the hardness proposition without the cited theorems."
+
+  - name: Vega.TreeDP
+    path: Vega/TreeDP.lean
+    status: formalized
+    notes: "RF (rooted forest), RF.Ok, agg (the dynamic program returning A, B, C, E), agg_correct (the four values are the minimum sizes), IsRooted, forestPart_iff, dp_minimum (the value C is the size of a minimum solution of the forest part, IsMinForestPart) and dp_calls (2 |V(G - X)| + 1 calls, each a constant number of additions and minima)."
+
+  - name: Vega.Strategy
+    path: Vega/Strategy.lean
+    status: formalized
+    notes: "c0_strategy_guarantee: size of the guided family, steps of each choice (buildCost_le), calls and value of the dynamic program, total steps, and the bounds of every output, for the same strategy."
+
+  - name: Vega.Refined
+    path: Vega/Refined.lean
+    status: formalized
+    notes: "exposed, pending_subset_exposed, choice_card_le_exposed, c0_exposed, c0_guidedFamily_exposed (|T| <= |C| + |exposed(C inter X)|), c0_guidedFamily_exact and furones_guidedFamily_exact (the output is a minimum dominating set when a minimum seed has no exposed vertex)."
+
+  - name: Vega.PySteps
+    path: Vega/PySteps.lean
+    status: formalized
+    notes: "pyChoiceSteps (the steps counted by _solve_choice of furones/almost_tree.py), pyChoiceSteps_le (4n + 8m per choice), guidedFamily_subset and pyChoiceSteps_total ((s + 4)(4n + 8m) for the family)."
+
+  - name: Vega.Portfolio
+    path: Vega/Portfolio.lean
+    status: formalized_from_hypotheses
+    notes: "IsPortfolioOutput, portfolio_dominating, portfolio_le_each, portfolio_exposed, portfolio_exact and portfolio_steps_linear (the linear bounds of the strategies other than c0 are hypotheses, measured by furones/steps.py)."
+
+  - name: Vega.Twins
+    path: Vega/Twins.lean
+    status: formalized
+    notes: "closedNbr, IsTwinReps, twinQuotient, twin_lift, twin_down, twin_gamma, twin_forest."
+
+  - name: Vega.Treewidth
+    path: Vega/Treewidth.lean
+    status: formalized
+    notes: "eliminate, ElimOK, elim_small, forestOutside_eliminate, elim_forest, treewidth_of_forestOutside (elimination-ordering form)."
+
+  - name: Vega.PadGraph
+    path: Vega/PadGraph.lean
+    status: formalized
+    notes: "padGraph, padX, padCentre, padGraph_padded, padded_forestOutside, pad_dominating, restrict_dominating."
+
+  - name: Vega.CitedResults
+    path: Vega/CitedResults.lean
+    status: formalized_from_hypotheses
+    notes: "DominatingSetNPHard, DinurSteurer, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them."
+
 unformalized_in_lean:
-  - The tree dynamic program that computes D, and the running time of c0, O(n + m) for every size of X (a constant number of choices of I, each solved by the tree dynamic program)
-  - The computation of a feedback vertex set by reducing and peeling in time O(n + m)
-  - The quotient by true twins
-  - NP-hardness and the hardness of approximation of the minimum dominating set on graphs with a feedback vertex set of at most n^delta vertices (Proposition hard of the paper, which relies on the cited inapproximability of Dinur and Steurer)
+  - The linear bounds on the steps of the strategies other than c0 (hypotheses of Vega.Portfolio, measured by furones/steps.py)
+  - The proofs of the cited results (NP-hardness, Dinur-Steurer, SETH lower bound, the 3^tw and 2-approximation algorithms, the equivalence of tree decompositions and elimination orderings), which are hypotheses in Vega.CitedResults
+  - Running times as such (only numbers of steps are proved, and expected times from the hypothesis ExpectedLinearTime)

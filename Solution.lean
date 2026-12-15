@@ -4,98 +4,274 @@ public import Vega
 
 public section
 
+/-!
+## The statements compared by the comparator
+
+Each theorem below restates, with explicit binders, a theorem of the modules above; the label
+named in its comment is the statement of the paper (`doc/paper.tex`) that it formalizes.
+-/
+
 namespace Vega.Public
 
 open Vega
 
+/-- Lemma `lem:dp` (last claim): the set `S_I = I ∪ D_I ∪ P_I` built for a choice `I ⊆ X` is a dominating set of `G`. -/
 theorem choiceOutput_isDominating {V : Type*} [DecidableEq V] (G : SimpleGraph V)
     (X I D P T : Finset V) (h : IsChoiceOutput G X I D P T) : IsDominating G T := by
   exact Vega.choiceOutput_isDominating G X I D P T h
 
-theorem exists_choiceOutput {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X I D0 : Finset V)
-    (hI : I ⊆ X) (h : ForestPart G X I D0) : ∃ D P T, IsChoiceOutput G X I D P T := by
-  exact Vega.exists_choiceOutput G X I D0 hI h
-
+/-- Proof of Theorem `thm:additive`, item 3: for a dominating set `C` and `I = C ∩ X`, the set of the choice has at most `|C| + |X \ I|` vertices. -/
 theorem choice_card_le {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X C I D P T : Finset V)
     (hC : IsDominating G C) (hI : I = C ∩ X) (h : IsChoiceOutput G X I D P T) :
     T.card ≤ C.card + (X \ I).card := by
   exact Vega.choice_card_le G X C I D P T hC hI h
 
-theorem c0_isDominating {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T : Finset V) (h : IsC0Output G X K I D P T) :
-    IsDominating G T := by
-  exact Vega.c0_isDominating G X K I D P T h
-
+/-- Theorem `thm:additive`, item 2: when `X` is in the family `K`, the output of `c0` has at most `|C| + |X|` vertices, for every dominating set `C`. -/
 theorem c0_additive {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
     (K : Set (Finset V)) (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
     (hC : IsDominating G C) : T.card ≤ C.card + X.card := by
   exact Vega.c0_additive G X K I D P T C h hX hC
 
+/-- Theorem `thm:additive`, item 3: when `C ∩ X` is in the family `K`, the output of `c0` has at most `|C| + |X \ C|` vertices. -/
 theorem c0_guided {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
     (K : Set (Finset V)) (I D P T C : Finset V) (h : IsC0Output G X K I D P T)
     (hI : C ∩ X ∈ K) (hC : IsDominating G C) : T.card ≤ C.card + (X \ (C ∩ X)).card := by
   exact Vega.c0_guided G X K I D P T C h hI hC
 
-theorem c0_forest_optimal {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hXe : X = ∅)
-    (hX : X ∈ K) (hC : IsDominating G C) : T.card ≤ C.card := by
-  exact Vega.c0_forest_optimal G X K I D P T C h hXe hX hC
-
-theorem furones_additive {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T S C : Finset V) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
-    (hS : IsDominating G S) (hle : S.card ≤ T.card) (hC : IsDominating G C) :
-    IsDominating G S ∧ S.card ≤ C.card + X.card := by
-  exact Vega.furones_additive G X K I D P T S C h hX hS hle hC
-
-theorem furones_guided {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T S C : Finset V) (h : IsC0Output G X K I D P T)
-    (hI : C ∩ X ∈ K) (hS : IsDominating G S) (hle : S.card ≤ T.card) (hC : IsDominating G C) :
-    IsDominating G S ∧ S.card ≤ C.card + (X \ (C ∩ X)).card := by
-  exact Vega.furones_guided G X K I D P T S C h hI hS hle hC
-
+/-- Theorem `thm:additive`, item 2 and its last claim: a dominating set `S` no larger than the output `T` of `c0` satisfies `|S| ≤ (1 + ε) |C|` whenever `|X| ≤ ε |C|`. -/
 theorem furones_one_plus_eps {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
     (K : Set (Finset V)) (I D P T S C : Finset V) (ε : ℚ) (h : IsC0Output G X K I D P T)
     (hX : X ∈ K) (hle : S.card ≤ T.card) (hC : IsDominating G C)
     (hXC : (X.card : ℚ) ≤ ε * C.card) : (S.card : ℚ) ≤ (1 + ε) * C.card := by
   exact Vega.furones_one_plus_eps G X K I D P T S C ε h hX hle hC hXC
 
-theorem furones_forest_optimal {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T S : Finset V) (h : IsC0Output G X K I D P T) (hXe : X = ∅)
-    (hX : X ∈ K) (hS : IsDominating G S) (hle : S.card ≤ T.card) :
-    IsDominating G S ∧ ∀ C, IsDominating G C → S.card ≤ C.card := by
-  exact Vega.furones_forest_optimal G X K I D P T S h hXe hX hS hle
-
-theorem check_sandwich {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
-    (hC : IsMinimumDominating G C) : C.card ≤ T.card ∧ T.card ≤ C.card + X.card := by
-  exact Vega.check_sandwich G X K I D P T C h hX hC
-
-theorem check_forest_exact {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hXe : X = ∅)
-    (hX : X ∈ K) (hC : IsMinimumDominating G C) : T.card = C.card := by
-  exact Vega.check_forest_exact G X K I D P T C h hXe hX hC
-
-theorem check_family_le {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K K' : Set (Finset V)) (I D P T I' D' P' T' : Finset V) (h : IsC0Output G X K I D P T)
-    (h' : IsC0Output G X K' I' D' P' T') (hK : K ⊆ K') : T'.card ≤ T.card := by
-  exact Vega.check_family_le G X K K' I D P T I' D' P' T' h h' hK
-
+/-- Theorem `thm:sqrtfurones`: with `|X| ≤ ⌊√n⌋`, a dominating set no larger than the output of `c0` has at most `|C| + ⌊√n⌋` vertices, for every dominating set `C`. -/
 theorem furones_sqrt_additive {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
     (K : Set (Finset V)) (I D P T S C : Finset V) (n : ℕ) (h : IsC0Output G X K I D P T)
     (hX : X ∈ K) (hS : IsDominating G S) (hle : S.card ≤ T.card) (hC : IsDominating G C)
     (hn : X.card ≤ Nat.sqrt n) : S.card ≤ C.card + Nat.sqrt n := by
   exact Vega.furones_sqrt_additive G X K I D P T S C n h hX hS hle hC hn
 
-theorem furones_sqrt_ratio {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V)
-    (K : Set (Finset V)) (I D P T S C : Finset V) (n : ℕ) (h : IsC0Output G X K I D P T)
-    (hX : X ∈ K) (hS : IsDominating G S) (hle : S.card ≤ T.card) (hC : IsDominating G C)
+/-- Corollary `cor:guided`: the family of choices built from `s` dominating sets of other strategies has at most `s + 4` choices. -/
+theorem guidedFamily_card_le {V : Type*} [DecidableEq V]
+    (X : Finset V) (seeds : List (Finset V)) :
+    (guidedFamily X seeds).card ≤ seeds.length + 4 := by
+  exact Vega.guidedFamily_card_le X seeds
+
+/-- Corollary `cor:guided`: the `|K|` computations of `c0`, each of `n + m` steps, take at most `(s + 4)(n + m)` steps in all. -/
+theorem guidedFamily_cost {V : Type*} [DecidableEq V]
+    (X : Finset V) (seeds : List (Finset V)) (n m : ℕ) :
+    (guidedFamily X seeds).card * (n + m) ≤ (seeds.length + 4) * (n + m) := by
+  exact Vega.guidedFamily_cost X seeds n m
+
+/-- Corollary `cor:guided`: with the family of the seeds, the output of `c0` has at most `|C| + |X \ (C ∩ X)|` vertices for every seed `C` that is a dominating set. -/
+theorem c0_guidedFamily_le {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (seeds : List (Finset V)) (I D P T C : Finset V)
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hCs : C ∈ seeds) (hC : IsDominating G C) :
+    T.card ≤ C.card + (X \ (C ∩ X)).card := by
+  exact Vega.c0_guidedFamily_le G X seeds I D P T C h hCs hC
+
+/-- Theorem `thm:paddedcost`, item 1: on a padded graph the set built for the choice `I` has `|I| + 1 + |P_I|` vertices. -/
+theorem padded_choice_card {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (I D P T : Finset V) (hp : IsPadded G X c)
+    (h : IsChoiceOutput G X I D P T) : T.card = I.card + 1 + P.card := by
+  exact Vega.padded_choice_card G X c I D P T hp h
+
+/-- Theorem `thm:paddedcost`, item 2: for `I = C ∩ X` with `C` a dominating set, the pending set is empty and the set built has `|C ∩ X| + 1` vertices. -/
+theorem padded_guided_card {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (C D P T : Finset V) (hp : IsPadded G X c)
+    (hC : IsDominating G C) (h : IsChoiceOutput G X (C ∩ X) D P T) :
+    T.card = (C ∩ X).card + 1 := by
+  exact Vega.padded_guided_card G X c C D P T hp hC h
+
+/-- Theorem `thm:paddedcost`, item 4: on a padded graph the output of `c0` has `|I| + 1 + |P_I|` vertices for the choice `I` it keeps and at most `|J| + 1 + |P_J|` for every choice `J` of the family. -/
+theorem padded_c0_exact {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (K : Set (Finset V)) (I D P T : Finset V)
+    (hp : IsPadded G X c) (h : IsC0Output G X K I D P T) :
+    T.card = I.card + 1 + P.card ∧
+      ∀ J ∈ K, ∀ D' P' T', IsChoiceOutput G X J D' P' T' → T.card ≤ J.card + 1 + P'.card := by
+  exact Vega.padded_c0_exact G X c K I D P T hp h
+
+/-- Theorem `thm:paddedcost`, item 4: for the family `X`, `∅` and the sets `C ∩ X` of the seeds, the output of `c0` has `|X| + 1` or `|C ∩ X| + 1` vertices for one of the seeds, and at most these numbers for all of them. -/
+theorem padded_c0_seeds {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (seeds : List (Finset V)) (K : Set (Finset V))
+    (I D P T : Finset V) (hp : IsPadded G X c) (hseed : ∀ C ∈ seeds, IsDominating G C)
+    (hK : ∀ J ∈ K, J = X ∨ J = ∅ ∨ ∃ C ∈ seeds, J = C ∩ X) (hXK : X ∈ K)
+    (hCK : ∀ C ∈ seeds, C ∩ X ∈ K) (h : IsC0Output G X K I D P T) :
+    (T.card = X.card + 1 ∨ ∃ C ∈ seeds, T.card = (C ∩ X).card + 1) ∧
+      T.card ≤ X.card + 1 ∧ ∀ C ∈ seeds, T.card ≤ (C ∩ X).card + 1 := by
+  exact Vega.padded_c0_seeds G X c seeds K I D P T hp hseed hK hXK hCK h
+
+/-- Theorem `thm:paddedcost`, item 3: on a padded graph with `n ≥ 2|X| + 2` vertices the optimum is `γ_X + 1`, attained by the centre and a smallest subset of `X` that dominates `X`. -/
+theorem padded_optimum {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (J : Finset V) (hp : IsPadded G X c)
+    (hn : 2 * X.card + 2 ≤ Fintype.card V) (hJ : IsMinXDominating G X J) :
+    IsMinimumDominating G (insert c J) ∧ (insert c J).card = J.card + 1 := by
+  exact Vega.padded_optimum G X c J hp hn hJ
+
+/-- Theorem `thm:paddedcost`, item 5: when `C ∩ X` is in the family for a dominating set `C`, the output of `c0` has at least `γ_X + 1` and at most `|C ∩ X| + 1` vertices. -/
+theorem padded_guided_sandwich {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (J : Finset V) (K : Set (Finset V))
+    (I D P T C : Finset V) (hp : IsPadded G X c) (hn : 2 * X.card + 2 ≤ Fintype.card V)
+    (hJ : IsMinXDominating G X J) (h : IsC0Output G X K I D P T) (hC : IsDominating G C)
+    (hCK : C ∩ X ∈ K) : J.card + 1 ≤ T.card ∧ T.card ≤ (C ∩ X).card + 1 := by
+  exact Vega.padded_guided_sandwich G X c J K I D P T C hp hn hJ h hC hCK
+
+/-- Theorem `thm:paddedcost`, item 6 (a lower bound for the guided family): on a padded graph with `n ≥ 2|X| + 2` vertices, when every seed contains `X` and every choice of the family is `X`, `∅` or `C ∩ X` for a seed `C`, every output of `c0` has exactly `|X| + 1` vertices, while the optimum has `γ_X + 1`: the ratio is `(|X| + 1) / (γ_X + 1)`. -/
+theorem padded_seeds_lower {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (J : Finset V) (seeds : List (Finset V))
+    (K : Set (Finset V)) (I D P T : Finset V) (hp : IsPadded G X c)
+    (hn : 2 * X.card + 2 ≤ Fintype.card V) (hJ : IsMinXDominating G X J)
+    (hXC : ∀ C ∈ seeds, X ⊆ C)
+    (hK : ∀ L ∈ K, L = X ∨ L = ∅ ∨ ∃ C ∈ seeds, L = C ∩ X)
+    (h : IsC0Output G X K I D P T) :
+    T.card = X.card + 1 ∧ IsMinimumDominating G (insert c J) ∧
+      (insert c J).card = J.card + 1 := by
+  exact Vega.padded_seeds_lower G X c J seeds K I D P T hp hn hJ hXC hK h
+
+/-- Theorem `thm:strategy`: the concrete strategy `c0` with the guided family, quality and cost together. The family has at most `s + 4` choices; each choice costs at most `4m + 2n` steps to build and the dynamic program makes at most `2n + 1` calls and returns the size of a minimum solution of the forest part; so the choices take at most `(s + 4)((4m + 2n) + (2n + 1))` steps; and every output is a dominating set of at most `|C| + |X|` vertices for every dominating set `C` and of at most `|C| + |X \ (C ∩ X)|` vertices for every seed `C`. -/
+theorem c0_strategy_guarantee {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (X : Finset V) (seeds : List (Finset V))
+    (hX : ForestOutside G X) :
+    (guidedFamily X seeds).card ≤ seeds.length + 4 ∧
+    (∀ I D : Finset V, buildCost G X I D ≤ 4 * G.edgeFinset.card + 2 * Fintype.card V) ∧
+    (∀ F : RF V, IsRooted G X F → F.calls ≤ 2 * Fintype.card V + 1) ∧
+    (∀ I : Finset V, ∃ F : RF V, ∃ k : ℕ,
+      (agg (fun v => decide (∃ x ∈ I, G.Adj x v)) F).2.2.1 = some k ∧
+        (∃ D, IsMinForestPart G X I D ∧ D.card = k) ∧
+        ∀ D', ForestPart G X I D' → k ≤ D'.card) ∧
+    (guidedFamily X seeds).card *
+        ((4 * G.edgeFinset.card + 2 * Fintype.card V) + (2 * Fintype.card V + 1)) ≤
+      (seeds.length + 4) *
+        ((4 * G.edgeFinset.card + 2 * Fintype.card V) + (2 * Fintype.card V + 1)) ∧
+    (∀ I D P T : Finset V,
+      IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T →
+        IsDominating G T ∧ (∀ C : Finset V, IsDominating G C → T.card ≤ C.card + X.card) ∧
+          ∀ C ∈ seeds, IsDominating G C → T.card ≤ C.card + (X \ (C ∩ X)).card) := by
+  exact Vega.c0_strategy_guarantee G X seeds hX
+
+/-- Theorem `thm:additive`, item 1 on a forest: when `X = ∅` is in the family, the output of `c0` has at most `|C|` vertices for every dominating set `C`, so it is a minimum dominating set. -/
+theorem c0_forest_optimal {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (K : Set (Finset V))
+    (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hXe : X = ∅) (hX : X ∈ K)
+    (hC : IsDominating G C) : T.card ≤ C.card := by
+  exact Vega.c0_forest_optimal G X K I D P T C h hXe hX hC
+
+/-- Theorem `thm:additive`, last statement on a forest: a dominating set no larger than the output of `c0`, such as the output of Furones, is a minimum dominating set. -/
+theorem furones_forest_optimal {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (K : Set (Finset V))
+    (I D P T S : Finset V) (h : IsC0Output G X K I D P T) (hXe : X = ∅) (hX : X ∈ K)
+    (hS : IsDominating G S) (hle : S.card ≤ T.card) :
+    IsDominating G S ∧ ∀ C, IsDominating G C → S.card ≤ C.card := by
+  exact Vega.furones_forest_optimal G X K I D P T S h hXe hX hS hle
+
+/-- Theorem `thm:additive`, ratio form: for `|C| > 0` the output of `c0` has at most `(1 + |X| / |C|) |C|` vertices. -/
+theorem c0_ratio {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) (K : Set (Finset V))
+    (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
+    (hC : IsDominating G C) (hpos : 0 < C.card) :
+    (T.card : ℚ) ≤ (1 + (X.card : ℚ) / C.card) * C.card := by
+  exact Vega.c0_ratio G X K I D P T C h hX hC hpos
+
+/-- Corollary `cor:guided`: with the family of the seeds, the output of `c0` has at most `|C| + |X|` vertices for every dominating set `C`. -/
+theorem c0_guidedFamily_additive {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (seeds : List (Finset V)) (I D P T C : Finset V)
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hC : IsDominating G C) : T.card ≤ C.card + X.card := by
+  exact Vega.c0_guidedFamily_additive G X seeds I D P T C h hC
+
+/-- Corollary `cor:guided`: the same bound for a dominating set no larger than the output of `c0`, such as the output of Furones. -/
+theorem furones_guidedFamily_le {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (seeds : List (Finset V)) (I D P T S C : Finset V)
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hCs : C ∈ seeds) (hS : IsDominating G S) (hle : S.card ≤ T.card)
+    (hC : IsDominating G C) :
+    IsDominating G S ∧ S.card ≤ C.card + (X \ (C ∩ X)).card := by
+  exact Vega.furones_guidedFamily_le G X seeds I D P T S C h hCs hS hle hC
+
+/-- Theorem `thm:sqrtfurones`, ratio form: with `|X| ≤ ⌊√n⌋`, `⌊√n⌋ ≥ 2` and `|C| ≥ 2`, a dominating set no larger than the output of `c0` has at most `⌊√n⌋ |C|` vertices. -/
+theorem furones_sqrt_ratio {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (K : Set (Finset V))
+    (I D P T S C : Finset V) (n : ℕ) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
+    (hS : IsDominating G S) (hle : S.card ≤ T.card) (hC : IsDominating G C)
     (hn : X.card ≤ Nat.sqrt n) (hs : 2 ≤ Nat.sqrt n) (hc : 2 ≤ C.card) :
     S.card ≤ Nat.sqrt n * C.card := by
   exact Vega.furones_sqrt_ratio G X K I D P T S C n h hX hS hle hC hn hs hc
 
-theorem padded_c0_card {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) (c : V)
-    (I D P T : Finset V) (hp : IsPadded G X c) (hI : I = X ∨ I = ∅)
-    (h : IsChoiceOutput G X I D P T) : T.card = X.card + 1 := by
-  exact Vega.padded_c0_card G X c I D P T hp hI h
+/-- Theorem `thm:paddedcost`, item 4: if every choice `J` of the family has `|J| + |P_J| ≥ r`, the output of `c0` on a padded graph has at least `r + 1` vertices. -/
+theorem padded_c0_lower {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (c : V) (K : Set (Finset V)) (I D P T : Finset V)
+    (r : ℕ) (hp : IsPadded G X c) (h : IsC0Output G X K I D P T)
+    (hr : ∀ J ∈ K, ∀ D' P' T', IsChoiceOutput G X J D' P' T' → r ≤ J.card + P'.card) :
+    r + 1 ≤ T.card := by
+  exact Vega.padded_c0_lower G X c K I D P T r hp h hr
+
+/-- Theorem `thm:checks`, item 1: for a minimum dominating set `C`, `γ(G) ≤ |T| ≤ γ(G) + |X|`. -/
+theorem check_sandwich {V : Type*} [DecidableEq V]
+    (G : SimpleGraph V) (X : Finset V) (K : Set (Finset V))
+    (I D P T C : Finset V) (h : IsC0Output G X K I D P T) (hX : X ∈ K)
+    (hC : IsMinimumDominating G C) : C.card ≤ T.card ∧ T.card ≤ C.card + X.card := by
+  exact Vega.check_sandwich G X K I D P T C h hX hC
+
+/-- Theorem `thm:refined`, item 1: with the family of the seeds, the output of `c0` has at most `|C| + |exposed G X (C ∩ X)|` vertices for every seed `C` that is a dominating set; `exposed G X (C ∩ X)` is the set of the vertices of `X` outside `C` with no neighbour in `C ∩ X`, which is never larger than `X \ (C ∩ X)`. -/
+theorem c0_guidedFamily_exposed {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (X : Finset V) (seeds : List (Finset V)) (I D P T C : Finset V)
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hCs : C ∈ seeds) (hC : IsDominating G C) :
+    T.card ≤ C.card + (exposed G X (C ∩ X)).card := by
+  exact Vega.c0_guidedFamily_exposed G X seeds I D P T C h hCs hC
+
+/-- Theorem `thm:refined`, item 2: when a seed `C` is a minimum dominating set and every vertex of `X` is in `C` or adjacent to a vertex of `C ∩ X`, the output of `c0` is a minimum dominating set, for every size of `X`. -/
+theorem c0_guidedFamily_exact {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (X : Finset V) (seeds : List (Finset V)) (I D P T C : Finset V)
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hCs : C ∈ seeds) (hC : IsMinimumDominating G C)
+    (hX : ∀ x ∈ X, x ∈ C ∩ X ∨ ∃ y ∈ C ∩ X, G.Adj y x) : T.card = C.card := by
+  exact Vega.c0_guidedFamily_exact G X seeds I D P T C h hCs hC hX
+
+/-- Theorem `thm:refined`, item 3: the steps counted by the implementation (`pyChoiceSteps`: vertices visited and adjacency entries read by `_solve_choice` of `furones/almost_tree.py`) for the `|K| ≤ s + 4` choices of the guided family are at most `(s + 4)(4n + 8m)` in all, whatever the sets chosen by the dynamic program. -/
+theorem pyChoiceSteps_total {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (X : Finset V) (seeds : List (Finset V)) (D : Finset V → Finset V) :
+    ∑ I ∈ guidedFamily X seeds, pyChoiceSteps G X I (D I) ≤
+      (seeds.length + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card) := by
+  exact Vega.pyChoiceSteps_total G X seeds D
+
+/-- Theorem `thm:portfolio`, item 1: the output of the portfolio is a dominating set no larger than the set of any strategy; if `c0` with the guided family is in the portfolio, it has at most `|C| + |exposed G X (C ∩ X)|` vertices for every seed `C` that is a dominating set. -/
+theorem portfolio_exposed {V : Type*} [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (X : Finset V) (seeds : List (Finset V)) (I D P T C S : Finset V) (cs : List (Finset V))
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hT : T ∈ cs) (hS : IsPortfolioOutput G cs S) (hCs : C ∈ seeds) (hC : IsDominating G C) :
+    IsDominating G S ∧ S.card ≤ C.card + (exposed G X (C ∩ X)).card := by
+  exact Vega.portfolio_exposed G X seeds I D P T C S cs h hT hS hCs hC
+
+/-- Theorem `thm:portfolio`, item 2: if a seed `C` is a minimum dominating set and no vertex of `X` is exposed to `C ∩ X`, the output of the portfolio is a minimum dominating set. -/
+theorem portfolio_exact {V : Type*} [DecidableEq V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (X : Finset V) (seeds : List (Finset V)) (I D P T C S : Finset V) (cs : List (Finset V))
+    (h : IsC0Output G X (↑(guidedFamily X seeds) : Set (Finset V)) I D P T)
+    (hT : T ∈ cs) (hS : IsPortfolioOutput G cs S) (hCs : C ∈ seeds)
+    (hC : IsMinimumDominating G C) (hX : ∀ x ∈ X, x ∈ C ∩ X ∨ ∃ y ∈ C ∩ X, G.Adj y x) :
+    S.card = C.card := by
+  exact Vega.portfolio_exact G X seeds I D P T C S cs h hT hS hCs hC hX
+
+/-- Theorem `thm:portfolio`, item 3: the steps of the portfolio are linear in `n + m`, given a linear bound for each strategy other than `c0`, whose steps are at most `(s + 4)(4n + 8m)`. -/
+theorem portfolio_steps_linear {ι : Type*} (S : Finset ι) (steps c : ι → ℕ)
+    (n m s c0 : ℕ) (h0 : c0 ≤ (s + 4) * (4 * n + 8 * m))
+    (h : ∀ i ∈ S, steps i ≤ c i * (n + m)) :
+    c0 + ∑ i ∈ S, steps i ≤ (8 * (s + 4) + ∑ i ∈ S, c i) * (n + m) := by
+  exact Vega.portfolio_steps_linear S steps c n m s c0 h0 h
+
+/-- Lemma `lem:dp`: for a graph `G` with `G - X` acyclic, the dynamic program of `c0` returns the size of a minimum solution of the forest part at `I`. The forest rooted for the program is obtained inside the proof (`Vega.exists_rooted`). -/
+theorem dp_minimum {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) (X I : Finset V)
+    (hX : ForestOutside G X) (near : V → Bool)
+    (hnear : ∀ v, near v = true ↔ ∃ x ∈ I, G.Adj x v) :
+    ∃ F : RF V, ∃ k, (agg near F).2.2.1 = some k ∧
+      (∃ D, IsMinForestPart G X I D ∧ D.card = k) ∧
+      ∀ D', ForestPart G X I D' → k ≤ D'.card := by
+  exact Vega.dp_minimum_forest G X I hX near hnear
+
+/-- Lemma `lem:dp`: the dynamic program makes `2 |V(G - X)| + 1` calls, each a constant number of additions and minima, so its work is linear in the size of the forest. -/
+theorem dp_calls {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) (F : RF V)
+    (hF : IsRooted G X F) : F.calls = 2 * F.verts.card + 1 := by
+  exact Vega.dp_calls G X F hF
 
 end Vega.Public

@@ -52,10 +52,15 @@ theorem furones_sqrt_ratio {V : Type*} [DecidableEq V]
 /-- A row of `car_sqrt.csv`: `n` vertices, `k` modulator vertices, `gamma` the optimum, and the sizes
 of the outputs of `c0` and Furones. -/
 structure SqrtRow where
+  /-- The number of vertices of the graph. -/
   n : ℕ
+  /-- The number of vertices of the modulator. -/
   k : ℕ
+  /-- The optimum. -/
   gamma : ℕ
+  /-- The size of the output of `c0`. -/
   c0 : ℕ
+  /-- The size of the output of Furones. -/
   furones : ℕ
 
 /-- The checks of `car_sqrt.py` on a row. -/
@@ -77,12 +82,18 @@ theorem sqrt_row {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) 
     furones_sqrt_ratio G X K I D P T S C n h hX hS hle hC.1 hn hs hc⟩
 
 /-- The padded graphs: no edge joins `X` to a vertex outside `X`, and the vertices outside `X` form a
-star with centre `c`. -/
+star with centre `c` (every vertex outside `X` other than `c` is adjacent to `c`, and no two of
+them are adjacent). -/
 structure IsPadded {V : Type*} [DecidableEq V]
     (G : SimpleGraph V) (X : Finset V) (c : V) : Prop where
+  /-- The centre of the star is not in the modulator. -/
   centre_not_mem : c ∉ X
+  /-- Every vertex outside the modulator is the centre or adjacent to it. -/
   star : ∀ v, v ∉ X → v = c ∨ G.Adj c v
+  /-- No edge joins the modulator to a vertex outside it. -/
   disjoint : ∀ x ∈ X, ∀ v, v ∉ X → ¬ G.Adj x v
+  /-- Two vertices outside the modulator other than the centre are not adjacent. -/
+  leaves : ∀ u v, u ∉ X → v ∉ X → u ≠ c → v ≠ c → ¬ G.Adj u v
 
 /-- On a padded graph, the set built by `c0` for `I = X` or `I = ∅` has `|X| + 1` vertices. -/
 theorem padded_c0_card {V : Type*} [DecidableEq V]

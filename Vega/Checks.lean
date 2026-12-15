@@ -48,10 +48,15 @@ theorem check_family_le {V : Type*} [DecidableEq V]
 /-- A row of `car_almost_tree.csv`: `k` is the size of the modulator, `gamma` the optimum, and
 `c0`, `guided`, `furones` the sizes of the outputs of plain `c0`, guided `c0` and Furones. -/
 structure CheckRow where
+  /-- The number of vertices of the planted modulator. -/
   k : ℕ
+  /-- The optimum. -/
   gamma : ℕ
+  /-- The size of the output of `c0` with the family `{X, ∅}`. -/
   c0 : ℕ
+  /-- The size of the output of `c0` guided by the other strategies. -/
   guided : ℕ
+  /-- The size of the output of Furones. -/
   furones : ℕ
 
 /-- The checks of `car_almost_tree.py` on a row. -/
@@ -75,7 +80,9 @@ theorem check_row {V : Type*} [DecidableEq V]
 
 /-- A row of `strategy_winners`: the size of a strategy and the smallest size over all strategies. -/
 structure WinnersRow where
+  /-- The size of the output of the strategy. -/
   size : ℕ
+  /-- The smallest size over all strategies. -/
   best : ℕ
 
 /-- The strategy attains the smallest size on at least half of the rows. -/
