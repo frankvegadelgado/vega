@@ -290,9 +290,9 @@ noncomputable def cascRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGra
     (o : Oracle V) : ℕ → Cas V → Cas V × ℕ
   | 0, st => (st, 0)
   | f + 1, st =>
-    match st.queue with
-    | [] => (st, 1)
-    | v :: q =>
+    match st.queue, st with
+    | [], _ => (st, 1)
+    | v :: q, _ =>
       match cascStep G o st v q with
       | (st', a) =>
         match cascRun G o f st' with

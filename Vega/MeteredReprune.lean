@@ -398,8 +398,8 @@ noncomputable def complRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGr
       | (some s, sp, k) =>
         match selectC G s sp with
         | (st', a) =>
-          match complRun G f st' with
-          | (D, b) => (D, b + k + a + 1)
+          match complRun G f st', st' with
+          | (D, b), _ => (D, b + k + a + 1)
 
 /-- The rounds take at most `∑ lvl + top + qq + 2 pf + 2` steps. -/
 theorem complRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
@@ -471,8 +471,8 @@ noncomputable def completeSeeds {V : Type*} [DecidableEq V] [Fintype V] (G : Sim
     (seeds : List V) : Finset V × ℕ :=
   match seedLoop G seeds (csInit G) with
   | (st1, a1) =>
-    match complRun G (Fintype.card V + 1) (toQueue st1) with
-    | (D, b) => (D, Fintype.card V + a1 + (Fintype.card V + (toQueue st1).top + 1) + b)
+    match complRun G (Fintype.card V + 1) (toQueue st1), toQueue st1 with
+    | (D, b), _ => (D, Fintype.card V + a1 + (Fintype.card V + (toQueue st1).top + 1) + b)
 
 /-- `union_reprune`: the votes (`∑ |c| + n`), `_complete`, and the pruning. -/
 noncomputable def unionReprune {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
