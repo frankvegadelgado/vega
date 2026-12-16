@@ -1,6 +1,7 @@
 module
 
 public import Vega.Modulator
+public import Vega.Roots
 
 @[expose] public section
 

@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.Modulator
+public import Vega.TreeDP
 
 @[expose] public section
 

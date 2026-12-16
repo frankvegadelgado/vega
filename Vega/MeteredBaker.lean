@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.CitedResults
 public import Vega.StrategyOps
+public import Vega.MeteredBfs
 
 @[expose] public section
 

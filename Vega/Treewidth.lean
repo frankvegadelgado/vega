@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.Basic
 public import Vega.Roots
+public import Vega.Twins
 
 @[expose] public section
 

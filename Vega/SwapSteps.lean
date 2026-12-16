@@ -1,6 +1,7 @@
 module
 
 public import Mathlib
+public import Vega.StrategySteps
 
 @[expose] public section
 

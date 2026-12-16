@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.Basic
+public import Vega.Portfolio
 
 @[expose] public section
 

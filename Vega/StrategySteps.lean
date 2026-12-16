@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.Costs
 public import Vega.Portfolio
+public import Vega.CitedResults
 
 @[expose] public section
 

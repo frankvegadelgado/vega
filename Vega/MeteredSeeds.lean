@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.MeteredSweeps
+public import Vega.MeteredForest
 
 @[expose] public section
 

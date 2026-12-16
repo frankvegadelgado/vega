@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.Guided
 public import Vega.Costs
+public import Vega.Refined
 
 @[expose] public section
 

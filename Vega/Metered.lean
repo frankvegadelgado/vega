@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.SwapSteps
+public import Vega.StrategyOps
 
 @[expose] public section
 

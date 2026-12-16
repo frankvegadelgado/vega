@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.Checks
+public import Vega.Peeling
 
 @[expose] public section
 

@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.MeteredBfs
+public import Vega.MeteredBaker
 
 @[expose] public section
 

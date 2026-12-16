@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.Hardness
 public import Vega.Peeling
+public import Vega.Treewidth
 
 @[expose] public section
 

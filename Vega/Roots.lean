@@ -2,6 +2,7 @@ module
 
 public import Mathlib
 public import Vega.TreeDP
+public import Vega.Costs
 
 @[expose] public section
 

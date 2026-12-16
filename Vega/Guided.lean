@@ -1,6 +1,7 @@
 module
 
 public import Vega.Furones
+public import Vega.Hardness
 
 @[expose] public section
 

@@ -3,6 +3,7 @@ module
 public import Mathlib
 public import Vega.Guided
 public import Vega.Checks
+public import Vega.Strategy
 
 @[expose] public section
 
