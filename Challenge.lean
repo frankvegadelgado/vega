@@ -7603,6 +7603,1708 @@ theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempt
 end Vega
 
 /-!
+# The main theorem: a Furones better than `2` on cover graphs implies `P = NP`
+
+`thm_main` combines the NP-hardness of approximating the vertex cover within a factor below `2`
+with the algorithm Furones as formalized in this repository.
+
+* The cover graph `coverGraph G` of a graph `G` has the vertices of `G` and one vertex for each
+  edge `e` of `G`, adjacent to the two ends of `e`; the edges of `G` are kept. `IsCoverGraph H`
+  states that `H` is such a graph, for a graph without isolated vertices, up to a renumbering of
+  the vertices.
+* Proved here: a vertex cover of a graph without isolated vertices gives a dominating set of its
+  cover graph of the same size (`cover_isDominating`), and a dominating set of the cover graph
+  gives a vertex cover of the graph of at most the same size (`toCover_isVertexCover`,
+  `toCover_card`); hence the minimum dominating sets of `coverGraph G` and the minimum vertex
+  covers of `G` have the same size. The transport of an algorithm on the graphs on `Fin m` to an
+  algorithm on the graphs on `Fin n` through these maps is `coverAlg`, and
+  `ugCoverHard_of` derives the hardness of the dominating set on cover graphs from the hardness of
+  the vertex cover.
+* Cited: `VertexCoverHard`: unless `P = NP`, no polynomial-time algorithm returns a vertex cover of
+  at most `2 - ε` times the minimum for any fixed `ε > 0`. It is proved by OpenAI, *The
+  Factor-Two Hardness Threshold for Vertex Cover* (2026), with a formalization in Lean, and
+  follows from the Unique Games Conjecture [Khot and Regev, *Vertex cover might be hard to
+  approximate to within `2 - ε`*, J. Comput. System Sci. 74 (2008) 335--349], which OpenAI proves
+  in *The Unique Games Theorem* (2026); see https://github.com/openai/math and Moshkovitz, ECCC
+  report TR26-353. `CoverClosed`: the map `A ↦ coverAlg A` sends polynomial-time algorithms to
+  polynomial-time algorithms (the cover graph and the set of vertices of an edge set are
+  computed in polynomial time). The classes of polynomial-time algorithms and the proposition
+  `P = NP` are parameters, as in `Vega.CitedResults`.
+* The algorithm Furones is a function `F : DSAlg` whose output on every graph is the output of the
+  portfolio of `Vega.Portfolio` for some list of candidate sets (`IsPortfolioOutput`);
+  `Vega.Linear` (`furones_programs_linear`) proves that the steps of its programs are linear in the
+  number of vertices and edges.
+
+The condition of the theorem is that, from some number of vertices on, the output of Furones on
+the cover graphs has at most `2 - ε` times the vertices of every dominating set.
+-/
+
+namespace Vega
+
+/-- `C` contains an end of every edge of `G`. -/
+def IsVertexCover {V : Type*} (G : SimpleGraph V) (C : Finset V) : Prop :=
+  ∀ u v, G.Adj u v → u ∈ C ∨ v ∈ C
+
+/-- An algorithm that returns a set of vertices of each graph on `n` vertices. -/
+abbrev VCAlg : Type := ∀ n : ℕ, SimpleGraph (Fin n) → Finset (Fin n)
+
+/-- The relation that generates the cover graph of `G`: on the vertices of `G` the adjacency of
+`G`, and a vertex of `G` is related to an edge of `G` that it is an end of. -/
+def coverRel {V : Type*} (G : SimpleGraph V) : V ⊕ G.edgeSet → V ⊕ G.edgeSet → Prop :=
+  fun a b => Sum.elim (fun u => Sum.elim (fun v => G.Adj u v) (fun e => u ∈ (e : Sym2 V)) b)
+    (fun _ => False) a
+
+/-- The cover graph of `G`: the vertices of `G` and one vertex for each edge, adjacent to its two
+ends; the edges of `G` are kept. -/
+def coverGraph {V : Type*} (G : SimpleGraph V) : SimpleGraph (V ⊕ G.edgeSet) :=
+  SimpleGraph.fromRel (coverRel G)
+
+/-- `H` is, up to a renumbering of its vertices, the cover graph of a graph without isolated
+vertices. -/
+def IsCoverGraph {m : ℕ} (H : SimpleGraph (Fin m)) : Prop :=
+  ∃ (n : ℕ) (G : SimpleGraph (Fin n)) (e : Fin m ≃ Fin n ⊕ G.edgeSet),
+    (∀ v : Fin n, ∃ u, G.Adj v u) ∧ ∀ a b, H.Adj a b ↔ (coverGraph G).Adj (e a) (e b)
+
+/-- A symmetric pair has a member. -/
+theorem exists_end {V : Type*} (e : Sym2 V) : ∃ a, a ∈ e := by
+  induction e using Sym2.ind with
+  | h a b => exact ⟨a, Sym2.mem_mk_left a b⟩
+
+/-- An end of a pair. -/
+noncomputable def endOf {V : Type*} (e : Sym2 V) : V := Classical.choose (exists_end e)
+
+theorem endOf_mem {V : Type*} (e : Sym2 V) : endOf e ∈ e := Classical.choose_spec (exists_end e)
+
+/-- An edge of `G` is a pair of adjacent vertices. -/
+theorem edge_ends {V : Type*} (G : SimpleGraph V) (e : G.edgeSet) :
+    ∃ a b, (e : Sym2 V) = s(a, b) ∧ G.Adj a b := by
+  obtain ⟨e, he⟩ := e
+  induction e using Sym2.ind with
+  | h a b => exact ⟨a, b, rfl, (SimpleGraph.mem_edgeSet G).1 he⟩
+
+/-- A vertex cover of a graph without isolated vertices is a dominating set of its cover graph. -/
+theorem cover_isDominating {V : Type*} (G : SimpleGraph V) (C : Finset V)
+    (hno : ∀ v, ∃ u, G.Adj v u) (hC : IsVertexCover G C) :
+    IsDominating (coverGraph G) (C.map Function.Embedding.inl) := by
+  intro x
+  rcases x with v | e
+  · by_cases hv : v ∈ C
+    · exact Or.inl (Finset.mem_map.2 ⟨v, hv, rfl⟩)
+    · obtain ⟨u, hu⟩ := hno v
+      have huC : u ∈ C := by
+        rcases hC v u hu with h | h
+        · exact absurd h hv
+        · exact h
+      refine Or.inr ⟨Sum.inl u, Finset.mem_map.2 ⟨u, huC, rfl⟩, ?_⟩
+      rw [coverGraph, SimpleGraph.fromRel_adj]
+      exact ⟨fun h => hu.ne (Sum.inl.inj h).symm, Or.inl hu.symm⟩
+  · obtain ⟨a, b, hab, hadj⟩ := edge_ends G e
+    rcases hC a b hadj with h | h
+    · refine Or.inr ⟨Sum.inl a, Finset.mem_map.2 ⟨a, h, rfl⟩, ?_⟩
+      rw [coverGraph, SimpleGraph.fromRel_adj]
+      refine ⟨Sum.inl_ne_inr, Or.inl ?_⟩
+      show a ∈ (e : Sym2 V)
+      rw [hab]
+      exact Sym2.mem_mk_left a b
+    · refine Or.inr ⟨Sum.inl b, Finset.mem_map.2 ⟨b, h, rfl⟩, ?_⟩
+      rw [coverGraph, SimpleGraph.fromRel_adj]
+      refine ⟨Sum.inl_ne_inr, Or.inl ?_⟩
+      show b ∈ (e : Sym2 V)
+      rw [hab]
+      exact Sym2.mem_mk_right a b
+
+/-- The vertex cover obtained from a set of vertices of the cover graph: each edge vertex is
+replaced by one of its ends. -/
+noncomputable def toCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) : Finset V :=
+  D.image (Sum.elim id (fun e => endOf (e : Sym2 V)))
+
+theorem toCover_card {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) : (toCover G D).card ≤ D.card :=
+  Finset.card_image_le
+
+/-- A dominating set of the cover graph gives a vertex cover of `G`. -/
+theorem toCover_isVertexCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) (hD : IsDominating (coverGraph G) D) :
+    IsVertexCover G (toCover G D) := by
+  intro u v huv
+  have he : s(u, v) ∈ G.edgeSet := (SimpleGraph.mem_edgeSet G).2 huv
+  rcases hD (Sum.inr ⟨s(u, v), he⟩) with h | ⟨x, hx, hadj⟩
+  · have hmem : endOf s(u, v) ∈ toCover G D :=
+      Finset.mem_image.2 ⟨Sum.inr ⟨s(u, v), he⟩, h, rfl⟩
+    rcases Sym2.mem_iff.1 (endOf_mem s(u, v)) with h1 | h1
+    · left
+      rw [← h1]
+      exact hmem
+    · right
+      rw [← h1]
+      exact hmem
+  · rw [coverGraph, SimpleGraph.fromRel_adj] at hadj
+    rcases x with w | f
+    · rcases hadj.2 with h1 | h1
+      · have hw : w ∈ s(u, v) := h1
+        have hwC : w ∈ toCover G D := Finset.mem_image.2 ⟨Sum.inl w, hx, rfl⟩
+        rcases Sym2.mem_iff.1 hw with h2 | h2
+        · left
+          rw [← h2]
+          exact hwC
+        · right
+          rw [← h2]
+          exact hwC
+      · exact False.elim h1
+    · rcases hadj.2 with h1 | h1
+      · exact False.elim h1
+      · exact False.elim h1
+
+/-- A dominating set of a renumbered graph gives a dominating set of the graph. -/
+theorem isDominating_comap_equiv {W : Type*} {m : ℕ} (Gc : SimpleGraph W) (e : W ≃ Fin m)
+    (D : Finset (Fin m)) (hD : IsDominating (Gc.comap e.symm) D) :
+    IsDominating Gc (D.map e.symm.toEmbedding) := by
+  intro w
+  rcases hD (e w) with h | ⟨u, hu, hadj⟩
+  · left
+    exact Finset.mem_map.2 ⟨e w, h, by simp⟩
+  · right
+    refine ⟨e.symm u, Finset.mem_map.2 ⟨u, hu, rfl⟩, ?_⟩
+    simpa using hadj
+
+/-- A dominating set of a graph gives a dominating set of its renumbering. -/
+theorem isDominating_map_equiv {W : Type*} {m : ℕ} (Gc : SimpleGraph W) (e : W ≃ Fin m)
+    (D : Finset W) (hD : IsDominating Gc D) :
+    IsDominating (Gc.comap e.symm) (D.map e.toEmbedding) := by
+  intro a
+  rcases hD (e.symm a) with h | ⟨u, hu, hadj⟩
+  · left
+    exact Finset.mem_map.2 ⟨e.symm a, h, by simp⟩
+  · right
+    refine ⟨e u, Finset.mem_map.2 ⟨u, hu, rfl⟩, ?_⟩
+    simpa using hadj
+
+/-- The number of vertices of the cover graph of `G`, and its numbering by `Fin`. -/
+noncomputable def coverSize {n : ℕ} (G : SimpleGraph (Fin n)) : ℕ :=
+  Classical.choose (Finite.exists_equiv_fin (Fin n ⊕ G.edgeSet))
+
+noncomputable def coverEquiv {n : ℕ} (G : SimpleGraph (Fin n)) :
+    Fin n ⊕ G.edgeSet ≃ Fin (coverSize G) :=
+  Classical.choice (Classical.choose_spec (Finite.exists_equiv_fin (Fin n ⊕ G.edgeSet)))
+
+theorem le_coverSize {n : ℕ} (G : SimpleGraph (Fin n)) : n ≤ coverSize G := by
+  have h := Fintype.card_le_of_embedding
+    ((Function.Embedding.inl : Fin n ↪ Fin n ⊕ G.edgeSet).trans (coverEquiv G).toEmbedding)
+  simpa using h
+
+/-- The algorithm on the graphs on `Fin n` that builds the cover graph of `G` numbered by
+`Fin (coverSize G)`, runs `A` on it and returns the vertex cover given by its output. -/
+noncomputable def coverAlg (A : DSAlg) : VCAlg := fun n G =>
+  toCover G ((A (coverSize G) ((coverGraph G).comap (coverEquiv G).symm)).map
+    (coverEquiv G).symm.toEmbedding)
+
+/-- Cited: the minimum vertex cover is NP-hard to approximate within a factor `2 - ε` for every
+`ε > 0`: a polynomial-time algorithm that returns on the graphs of at least `n0` vertices and no
+isolated vertex a vertex cover of at most `2 - ε` times the minimum implies `P = NP`.
+OpenAI, *The Factor-Two Hardness Threshold for Vertex Cover* (2026); it follows from the Unique
+Games Conjecture [Khot and Regev, 2008]. -/
+def VertexCoverHard (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop) : Prop :=
+  ∀ ε : ℝ, 0 < ε →
+    (∃ B : VCAlg, PolyTimeVC B ∧ ∃ n0 : ℕ, ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      IsVertexCover G (B n G) ∧
+        (n0 ≤ n → (∀ v, ∃ u, G.Adj v u) → ∀ C : Finset (Fin n), IsVertexCover G C →
+          ((B n G).card : ℝ) ≤ (2 - ε) * C.card)) → PEqNP
+
+/-- Cited: the algorithm `coverAlg A` is polynomial-time when `A` is; the cover graph, its
+numbering and the replacement of the edge vertices by ends are computed in polynomial time. -/
+def CoverClosed (PolyTimeVC : VCAlg → Prop) (PolyTime : DSAlg → Prop) : Prop :=
+  ∀ A : DSAlg, PolyTime A → PolyTimeVC (coverAlg A)
+
+/-- A polynomial-time algorithm that returns on the cover graphs of at least `m0` vertices a
+dominating set of at most `(2 - ε)` times the minimum implies `P = NP`. -/
+def UGCoverHard (PolyTime : DSAlg → Prop) (PEqNP : Prop) : Prop :=
+  ∀ ε : ℝ, 0 < ε →
+    (∃ A : DSAlg, PolyTime A ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)),
+      IsDominating H (A m H) ∧
+        (m0 ≤ m → IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+          ((A m H).card : ℝ) ≤ (2 - ε) * D.card)) → PEqNP
+
+/-- The hardness of the dominating set on cover graphs follows from the hardness of the vertex
+cover. -/
+theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime) :
+    UGCoverHard PolyTime PEqNP := by
+  intro ε hε hex
+  obtain ⟨A, hA, m0, hm0⟩ := hex
+  refine hVC ε hε ⟨coverAlg A, hcl A hA, m0, fun n G => ⟨?_, fun hn hno C hC => ?_⟩⟩
+  · exact toCover_isVertexCover G _
+      (isDominating_comap_equiv (coverGraph G) (coverEquiv G) _
+        (hm0 (coverSize G) ((coverGraph G).comap (coverEquiv G).symm)).1)
+  · have hH : IsCoverGraph ((coverGraph G).comap (coverEquiv G).symm) :=
+      ⟨n, G, (coverEquiv G).symm, hno, fun a b => Iff.rfl⟩
+    have hD : IsDominating ((coverGraph G).comap (coverEquiv G).symm)
+        ((C.map Function.Embedding.inl).map (coverEquiv G).toEmbedding) :=
+      isDominating_map_equiv (coverGraph G) (coverEquiv G) _ (cover_isDominating G C hno hC)
+    have h1 := (hm0 (coverSize G) ((coverGraph G).comap (coverEquiv G).symm)).2
+      (le_trans hn (le_coverSize G)) hH _ hD
+    simp only [Finset.card_map] at h1
+    have h2 : (coverAlg A n G).card ≤
+        (A (coverSize G) ((coverGraph G).comap (coverEquiv G).symm)).card :=
+      (toCover_card G _).trans (Finset.card_map _).le
+    have h3 : ((coverAlg A n G).card : ℝ) ≤
+        (A (coverSize G) ((coverGraph G).comap (coverEquiv G).symm)).card := by
+      exact_mod_cast h2
+    exact le_trans h3 h1
+
+/-- Main theorem. Suppose that `F` returns on every graph the output of a portfolio, that `F`
+runs in polynomial time, and that for some `ε > 0` and from some number `m0` of vertices on, its
+output on the cover graphs has at most `2 - ε` times the vertices of every dominating set. Then
+`P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
+theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
+    (F : DSAlg) (hpoly : PolyTime F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  obtain ⟨ε, hε, m0, hm0⟩ := hratio
+  refine ugCoverHard_of PolyTime PolyTimeVC PEqNP hVC hcl ε hε
+    ⟨F, hpoly, m0, fun m H => ⟨?_, fun hm hc D hD => hm0 m H hm hc D hD⟩⟩
+  obtain ⟨cs, hcs⟩ := hF m H
+  exact portfolio_dominating H cs (F m H) hcs
+
+end Vega
+
+/-!
+# The construction of the cover graph as a metered program
+
+`Vega.Main` takes the polynomial running time of the algorithm `coverAlg A` as the hypothesis
+`CoverClosed`. This module proves what it rests on, in the model of `Vega.Metered` (the loops of
+the program are folds over lists, each iteration reports the steps it takes):
+
+* the program `coverBuild` reads the adjacency lists of `G` and writes the incidence lists of the
+  edge vertices of `coverGraph G`, edge by edge; `mem_incLists` and `coverBuild_adj` prove that the
+  lists it writes are the adjacencies between a vertex and an edge vertex of `coverGraph G`, and
+  `coverBuild_steps_le` proves that it takes at most `2 n + 6 m` steps;
+* the cover graph has `n + m` vertices (`coverSize_eq`), at most `n + n ^ 2` (`coverSize_le`), and
+  `coverBuild_steps_bound` bounds the steps by `2 n + 6 n ^ 2`;
+* a polynomial bound composes with this cost (`poly_compose`, `compose_mono`), and a number of
+  steps linear in the vertices and edges, as proved for Furones in `Vega.Linear`, is a polynomial
+  bound (`isPolyBound_linear`, `monotone_linear`).
+
+What is cited is the model of running time, as in `Vega.CitedResults`: `RunsIn A T` states that
+`A` takes at most `T n` steps on the graphs on `Fin n`, and `CoverCompose` states that `coverAlg A`
+takes the steps of the construction, of the numbering and of the replacement of the output
+(`coverStepBound`) plus the steps of `A` on the cover graph, which has at most `n + n ^ 2` vertices.
+From it `coverClosed_of` proves `CoverClosed` for the polynomial-time algorithms, and
+`thm_main_timed` states `thm_main` with the running time of `F` and of `coverAlg A` given by
+`RunsIn`.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- One iteration of the construction of the incidence lists: the edge `e` gets the vertex `w_e`,
+which is appended to the lists of its two ends (three steps). -/
+def incStep {V : Type*} [DecidableEq V] (st : V → Finset (Sym2 V)) (e : Sym2 V) :
+    (V → Finset (Sym2 V)) × ℕ :=
+  (fun u => if u ∈ e then insert e (st u) else st u, 3)
+
+/-- The incidence lists of the edge vertices, built by a loop over the edges of `G`, and the
+steps of the loop. -/
+noncomputable def incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (V → Finset (Sym2 V)) × ℕ :=
+  runLoop incStep (fun _ => (∅ : Finset (Sym2 V))) G.edgeFinset.toList
+
+theorem foldl_inc_mem {V : Type*} [DecidableEq V] (l : List (Sym2 V)) :
+    ∀ (p : (V → Finset (Sym2 V)) × ℕ) (u : V) (e : Sym2 V),
+      e ∈ (l.foldl (fun q x => ((incStep q.1 x).1, q.2 + (incStep q.1 x).2)) p).1 u ↔
+        e ∈ p.1 u ∨ (e ∈ l ∧ u ∈ e) := by
+  induction l with
+  | nil => intro p u e; simp
+  | cons x l ih =>
+    intro p u e
+    rw [List.foldl_cons, ih]
+    by_cases hu : u ∈ x <;> by_cases he : e = x <;> simp [incStep, hu, he] <;> tauto
+
+/-- The list of `u` holds exactly the edges of `G` that `u` is an end of. -/
+theorem mem_incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : Sym2 V) :
+    e ∈ (incLists G).1 u ↔ e ∈ G.edgeSet ∧ u ∈ e := by
+  unfold incLists runLoop
+  rw [foldl_inc_mem]
+  simp
+
+theorem sum_const_three {V : Type*} (l : List V) : (l.map (fun _ => (3 : ℕ))).sum = 3 * l.length := by
+  induction l with
+  | nil => simp
+  | cons a l ih => simp [ih] <;> omega
+
+/-- The loop over the edges takes at most `3 m` steps. -/
+theorem incLists_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (incLists G).2 ≤ 3 * G.edgeFinset.card := by
+  have h := runLoop_steps_le (incStep (V := V)) (fun _ => 3) (fun _ _ => by simp [incStep])
+    (fun _ => (∅ : Finset (Sym2 V))) G.edgeFinset.toList
+  rw [sum_const_three, Finset.length_toList] at h
+  exact h
+
+/-- The steps of reading the adjacency lists of `G`: the closed neighbourhood of each vertex. -/
+noncomputable def copyLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ℕ :=
+  (runLoop (fun (_ : Unit) (v : V) => ((), G.degree v + 1)) ()
+    (Finset.univ : Finset V).toList).2
+
+theorem copyLists_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : copyLists G ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+  have h := runLoop_steps_le (fun (_ : Unit) (v : V) => ((), G.degree v + 1))
+    (fun v => G.degree v + 1) (fun _ _ => Nat.le_refl _) () (Finset.univ : Finset V).toList
+  rw [Finset.sum_map_toList, sum_degree_succ] at h
+  exact h
+
+/-- The construction of the cover graph: the incidence lists, and the steps of reading the lists of
+`G` (`2 m + n`), of the loop over the edges (`3 m`) and of numbering the `n + m` vertices. -/
+noncomputable def coverBuild {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (V → Finset (Sym2 V)) × ℕ :=
+  ((incLists G).1, copyLists G + (incLists G).2 + (Fintype.card V + G.edgeFinset.card))
+
+/-- The construction takes at most `2 n + 6 m` steps. -/
+theorem coverBuild_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (coverBuild G).2 ≤ 2 * Fintype.card V + 6 * G.edgeFinset.card := by
+  have h1 := copyLists_le G
+  have h2 := incLists_steps_le G
+  unfold coverBuild
+  dsimp only
+  omega
+
+/-- The lists written by the construction are the adjacencies between a vertex and an edge vertex
+of the cover graph. -/
+theorem coverBuild_adj {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : G.edgeSet) :
+    (coverGraph G).Adj (Sum.inl u) (Sum.inr e) ↔ (e : Sym2 V) ∈ (coverBuild G).1 u := by
+  rw [coverGraph, SimpleGraph.fromRel_adj]
+  show _ ↔ (e : Sym2 V) ∈ (incLists G).1 u
+  rw [mem_incLists]
+  constructor
+  · rintro ⟨_, h | h⟩
+    · exact ⟨e.2, h⟩
+    · exact False.elim h
+  · intro h
+    exact ⟨Sum.inl_ne_inr, Or.inl h.2⟩
+
+/-- The cover graph has one vertex for each vertex and each edge of `G`. -/
+theorem coverSize_eq {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G = n + G.edgeFinset.card := by
+  have h := Fintype.card_congr (coverEquiv G)
+  simp only [Fintype.card_sum, Fintype.card_fin, ← SimpleGraph.edgeFinset_card] at h
+  omega
+
+/-- A graph on `n` vertices has at most `n ^ 2` edges. -/
+theorem edgeFinset_card_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    G.edgeFinset.card ≤ n * n := by
+  have h := G.card_edgeFinset_le_card_choose_two
+  rw [Fintype.card_fin] at h
+  have h2 : n.choose 2 ≤ n * n := by
+    rw [Nat.choose_two_right]
+    calc n * (n - 1) / 2 ≤ n * (n - 1) := Nat.div_le_self _ _
+      _ ≤ n * n := Nat.mul_le_mul_left n (Nat.sub_le n 1)
+  omega
+
+/-- The cover graph of a graph on `n` vertices has at most `n + n ^ 2` vertices. -/
+theorem coverSize_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G ≤ n + n * n := by
+  have h1 := coverSize_eq G
+  have h2 := edgeFinset_card_le G
+  omega
+
+/-- The construction takes at most `2 n + 6 n ^ 2` steps on a graph on `n` vertices. -/
+theorem coverBuild_steps_bound {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    (coverBuild G).2 ≤ 2 * n + 6 * (n * n) := by
+  have h1 := coverBuild_steps_le G
+  have h2 := edgeFinset_card_le G
+  rw [Fintype.card_fin] at h1
+  have h3 : 6 * G.edgeFinset.card ≤ 6 * (n * n) := Nat.mul_le_mul_left 6 h2
+  omega
+
+/-- The steps charged to `coverAlg A` besides those of `A`: the construction
+(`2 n + 6 n ^ 2`), and the numbering and the replacement of the output, one step for each of the at
+most `n + n ^ 2` vertices of the cover graph, twice. -/
+def coverStepBound (n : ℕ) : ℕ := (2 * n + 6 * (n * n)) + 2 * (n + n * n)
+
+/-- A bound `T n ≤ c (n + 1) ^ k` on the steps. -/
+def IsPolyBound (T : ℕ → ℕ) : Prop := ∃ k c : ℕ, ∀ n, T n ≤ c * (n + 1) ^ k
+
+/-- An algorithm is polynomial-time when it runs in `T` steps for a nondecreasing polynomial
+bound `T`; `RunsIn A T` states that `A` takes at most `T n` steps on the graphs on `Fin n`. -/
+def PolyOf {α : Type*} (RunsIn : α → (ℕ → ℕ) → Prop) (A : α) : Prop :=
+  ∃ T : ℕ → ℕ, Monotone T ∧ IsPolyBound T ∧ RunsIn A T
+
+theorem poly_compose {T : ℕ → ℕ} (hT : IsPolyBound T) :
+    IsPolyBound (fun n => coverStepBound n + T (n + n * n)) := by
+  obtain ⟨k, c, hk⟩ := hT
+  refine ⟨2 * k + 2, c * 2 ^ k + 8, fun n => ?_⟩
+  show coverStepBound n + T (n + n * n) ≤ (c * 2 ^ k + 8) * (n + 1) ^ (2 * k + 2)
+  have h1 : n + n * n + 1 ≤ 2 * (n + 1) ^ 2 := by nlinarith
+  have hpow : (n + 1) ^ (2 * k) ≤ (n + 1) ^ (2 * k + 2) :=
+    Nat.pow_le_pow_right (Nat.succ_pos n) (by omega)
+  have hpow2 : (n + 1) ^ 2 ≤ (n + 1) ^ (2 * k + 2) :=
+    Nat.pow_le_pow_right (Nat.succ_pos n) (by omega)
+  have h2 : T (n + n * n) ≤ c * 2 ^ k * (n + 1) ^ (2 * k + 2) := by
+    calc T (n + n * n) ≤ c * (n + n * n + 1) ^ k := hk _
+      _ ≤ c * (2 * (n + 1) ^ 2) ^ k := Nat.mul_le_mul_left c (Nat.pow_le_pow_left h1 k)
+      _ = c * 2 ^ k * (n + 1) ^ (2 * k) := by rw [mul_pow, ← pow_mul]; ring
+      _ ≤ c * 2 ^ k * (n + 1) ^ (2 * k + 2) := Nat.mul_le_mul_left _ hpow
+  have h3 : coverStepBound n ≤ 8 * (n + 1) ^ (2 * k + 2) := by
+    unfold coverStepBound
+    have h4 : 2 * n + 6 * (n * n) + 2 * (n + n * n) ≤ 8 * (n + 1) ^ 2 := by nlinarith
+    exact le_trans h4 (Nat.mul_le_mul_left 8 hpow2)
+  calc coverStepBound n + T (n + n * n)
+      ≤ 8 * (n + 1) ^ (2 * k + 2) + c * 2 ^ k * (n + 1) ^ (2 * k + 2) := Nat.add_le_add h3 h2
+    _ = (c * 2 ^ k + 8) * (n + 1) ^ (2 * k + 2) := by ring
+
+theorem compose_mono {T : ℕ → ℕ} (hT : Monotone T) :
+    Monotone (fun n => coverStepBound n + T (n + n * n)) := by
+  intro a b hab
+  show coverStepBound a + T (a + a * a) ≤ coverStepBound b + T (b + b * b)
+  have h1 : coverStepBound a ≤ coverStepBound b := by
+    unfold coverStepBound
+    have h2 := Nat.mul_le_mul hab hab
+    omega
+  exact Nat.add_le_add h1 (hT (Nat.add_le_add hab (Nat.mul_le_mul hab hab)))
+
+/-- A number of steps `a (n + m)`, with `m ≤ n ^ 2`, is a polynomial bound. -/
+theorem isPolyBound_linear (a : ℕ) : IsPolyBound (fun n => a * (n + n * n)) :=
+  ⟨2, a, fun n => by
+    show a * (n + n * n) ≤ a * (n + 1) ^ 2
+    exact Nat.mul_le_mul_left a (by nlinarith)⟩
+
+theorem monotone_linear (a : ℕ) : Monotone (fun n : ℕ => a * (n + n * n)) := by
+  intro x y hxy
+  show a * (x + x * x) ≤ a * (y + y * y)
+  exact Nat.mul_le_mul_left a (Nat.add_le_add hxy (Nat.mul_le_mul hxy hxy))
+
+/-- Cited (model of running time): if `A` takes at most `T n` steps on the graphs on `Fin n`, with
+`T` nondecreasing, then `coverAlg A` takes at most the steps of the construction, of the numbering
+and of the replacement of the output (`coverStepBound`, proved above) plus the steps of `A` on the
+cover graph, which has at most `n + n ^ 2` vertices. -/
+def CoverCompose (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) : Prop :=
+  ∀ (A : DSAlg) (T : ℕ → ℕ), Monotone T → RunsIn A T →
+    RunsInVC (coverAlg A) (fun n => coverStepBound n + T (n + n * n))
+
+/-- The cited closure of `Vega.Main` follows for the polynomial-time algorithms. -/
+theorem coverClosed_of (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (hc : CoverCompose RunsIn RunsInVC) : CoverClosed (PolyOf RunsInVC) (PolyOf RunsIn) := by
+  rintro A ⟨T, hm, hp, hr⟩
+  exact ⟨_, compose_mono hm, poly_compose hp, hc A T hm hr⟩
+
+/-- Main theorem with the running times given by `RunsIn`: `F` takes a polynomial number of steps,
+and `coverAlg A` takes the steps of `CoverCompose`. -/
+theorem thm_main_timed (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (PEqNP : Prop) (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP)
+    (hcl : CoverCompose RunsIn RunsInVC) (F : DSAlg) (hpoly : PolyOf RunsIn F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP :=
+  thm_main (PolyOf RunsIn) (PolyOf RunsInVC) PEqNP hVC (coverClosed_of RunsIn RunsInVC hcl) F
+    hpoly hF hratio
+
+end Vega
+
+/-!
+# The strategies return dominating sets
+
+`Vega.Metered` and `Vega.MeteredSweeps` prove the steps of the strategies as programs. This module
+proves that their output dominates the graph, for `reverseDelete` (the four modes),
+`closedDegree`, `lowDegreeWitness` and `mediumDegreeWitness`.
+
+* `prune`, and `reverseDelete`, which starts from all the vertices, run the loop of `delStep`; the
+  loop keeps a table that is the number of selected vertices in each closed neighbourhood
+  (`cntOf`), and deletes a vertex only when every vertex of its closed neighbourhood has count at
+  least two. The invariant `DelInv` (the table is `cntOf`, and every count is at least one) is kept
+  by `delStep` (`delStep_inv`), and a set whose counts are at least one dominates the graph
+  (`isDominating_of_cnt`): `prune_dominating`, `reverseDelete_dominating`.
+* The sweep of `cdStep` keeps a chosen set and a dominated set. The invariant `CdInv` (every
+  dominated vertex is chosen or adjacent to a chosen vertex) is kept (`cdStep_inv`), and every
+  vertex of the list is in the dominated set at the end (`runLoop_cover`), so a sweep over all the
+  vertices returns a dominating set (`cdLoop_dominating`); then `closedDegree_dominating`,
+  `scoreSweep_dominating`, `lowDegreeWitness_dominating`.
+* `mediumDegreeWitness` returns the empty set when no vertex has degree at most `avgThreshold`;
+  a graph with a vertex has one (`exists_low_degree`), so `mediumDegreeWitness_dominating`.
+
+`maxCoverage` is in `Vega.CorrectCover`.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- A property of the state kept by every iteration of a loop holds at the end. -/
+theorem runLoop_inv {α V : Type*} (f : α → V → α × ℕ) (P : α → Prop)
+    (hf : ∀ a v, P a → P (f a v).1) (init : α) (h0 : P init) (l : List V) :
+    P (runLoop f init l).1 := by
+  unfold runLoop
+  have key : ∀ (l : List V) (p : α × ℕ), P p.1 →
+      P (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).1 := by
+    intro l
+    induction l with
+    | nil => intro p hp; exact hp
+    | cons v l ih =>
+      intro p hp
+      rw [List.foldl_cons]
+      exact ih _ (hf p.1 v hp)
+  exact key l (init, 0) h0
+
+theorem runLoop_mono {α V : Type*} (f : α → V → α × ℕ) (Cov : α → V → Prop)
+    (hmono : ∀ a v x, Cov a x → Cov (f a v).1 x) :
+    ∀ (l : List V) (p : α × ℕ) (x : V), Cov p.1 x →
+      Cov (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).1 x := by
+  intro l
+  induction l with
+  | nil => intro p x h; exact h
+  | cons v l ih =>
+    intro p x h
+    rw [List.foldl_cons]
+    exact ih _ x (hmono p.1 v x h)
+
+/-- If an iteration never forgets and always records its vertex, every vertex of the list is
+recorded at the end. -/
+theorem runLoop_cover {α V : Type*} (f : α → V → α × ℕ) (Cov : α → V → Prop)
+    (hmono : ∀ a v x, Cov a x → Cov (f a v).1 x) (hnew : ∀ a v, Cov (f a v).1 v)
+    (init : α) (l : List V) : ∀ x ∈ l, Cov (runLoop f init l).1 x := by
+  unfold runLoop
+  have key : ∀ (l : List V) (p : α × ℕ), ∀ x ∈ l,
+      Cov (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).1 x := by
+    intro l
+    induction l with
+    | nil => intro p x hx; simp at hx
+    | cons v l ih =>
+      intro p x hx
+      rw [List.foldl_cons]
+      rcases List.mem_cons.1 hx with h | h
+      · rw [h]
+        exact runLoop_mono f Cov hmono l _ v (hnew p.1 v)
+      · exact ih _ x h
+  exact key l (init, 0)
+
+theorem mem_cn {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (v u : V) : u ∈ cn G v ↔ u = v ∨ G.Adj v u := by
+  unfold cn
+  rw [Finset.mem_insert, SimpleGraph.mem_neighborFinset]
+
+theorem mem_cn_comm {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u v : V) : u ∈ cn G v ↔ v ∈ cn G u := by
+  rw [mem_cn, mem_cn]
+  constructor
+  · rintro (h | h)
+    · exact Or.inl h.symm
+    · exact Or.inr h.symm
+  · rintro (h | h)
+    · exact Or.inl h.symm
+    · exact Or.inr h.symm
+
+theorem one_le_cntOf_iff {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) (u : V) :
+    1 ≤ cntOf G S u ↔ ∃ x ∈ S, x ∈ cn G u := by
+  unfold cntOf
+  show 0 < _ ↔ _
+  rw [Finset.card_pos]
+  constructor
+  · rintro ⟨x, hx⟩
+    rw [Finset.mem_filter] at hx
+    exact ⟨x, hx.2, hx.1⟩
+  · rintro ⟨x, hx, hxc⟩
+    exact ⟨x, Finset.mem_filter.2 ⟨hxc, hx⟩⟩
+
+/-- A set whose every closed neighbourhood meets it dominates the graph. -/
+theorem isDominating_of_cnt {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) (h : ∀ u, 1 ≤ cntOf G S u) : IsDominating G S := by
+  intro u
+  obtain ⟨x, hx, hxc⟩ := (one_le_cntOf_iff G S u).1 (h u)
+  rcases (mem_cn G u x).1 hxc with h1 | h1
+  · left
+    rw [← h1]
+    exact hx
+  · right
+    exact ⟨x, hx, h1.symm⟩
+
+theorem cnt_of_isDominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) (h : IsDominating G S) (u : V) : 1 ≤ cntOf G S u := by
+  rw [one_le_cntOf_iff]
+  rcases h u with h1 | ⟨y, hy, hadj⟩
+  · exact ⟨u, h1, (mem_cn G u u).2 (Or.inl rfl)⟩
+  · exact ⟨y, hy, (mem_cn G u y).2 (Or.inr hadj.symm)⟩
+
+theorem cntOf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) (v u : V) (hv : v ∈ S) :
+    cntOf G (S.erase v) u = if u ∈ cn G v then cntOf G S u - 1 else cntOf G S u := by
+  unfold cntOf
+  by_cases hu : u ∈ cn G v
+  · rw [if_pos hu]
+    have hvu : v ∈ cn G u := (mem_cn_comm G u v).1 hu
+    have h2 : (cn G u).filter (fun x => x ∈ S.erase v) =
+        ((cn G u).filter (fun x => x ∈ S)).erase v := by
+      ext x
+      simp only [Finset.mem_filter, Finset.mem_erase]
+      tauto
+    rw [h2, Finset.card_erase_of_mem (Finset.mem_filter.2 ⟨hvu, hv⟩)]
+  · rw [if_neg hu]
+    have hvu : v ∉ cn G u := fun h => hu ((mem_cn_comm G u v).2 h)
+    congr 1
+    apply Finset.filter_congr
+    intro x hx
+    rw [Finset.mem_erase]
+    constructor
+    · exact fun h => h.2
+    · intro h
+      exact ⟨fun hxv => hvu (by rw [← hxv]; exact hx), h⟩
+
+theorem cntOf_univ {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) : cntOf G Finset.univ u = G.degree u + 1 := by
+  unfold cntOf
+  have h1 : (cn G u).filter (fun x => x ∈ (Finset.univ : Finset V)) = cn G u :=
+    Finset.filter_true_of_mem (fun x _ => Finset.mem_univ x)
+  rw [h1]
+  have hn : u ∉ G.neighborFinset u := by
+    rw [SimpleGraph.mem_neighborFinset]
+    exact G.irrefl
+  unfold cn
+  rw [Finset.card_insert_eq_ite, if_neg hn, SimpleGraph.card_neighborFinset_eq_degree]
+
+/-- The invariant of the deletion loop: the table is the number of selected vertices in each
+closed neighbourhood, and each count is at least one. -/
+def DelInv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Finset V × (V → ℕ)) : Prop :=
+  (∀ u, st.2 u = cntOf G st.1 u) ∧ ∀ u, 1 ≤ st.2 u
+
+theorem delStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × (V → ℕ)) (v : V) (h : DelInv G a) :
+    DelInv G (delStep G a v).1 := by
+  unfold delStep
+  by_cases hv : v ∈ a.1
+  · by_cases hall : ∀ u ∈ cn G v, 2 ≤ a.2 u
+    · rw [if_pos hv, if_pos hall]
+      refine ⟨fun u => ?_, fun u => ?_⟩
+      · show (if u ∈ cn G v then a.2 u - 1 else a.2 u) = cntOf G (a.1.erase v) u
+        rw [cntOf_erase G a.1 v u hv, h.1 u]
+      · show 1 ≤ (if u ∈ cn G v then a.2 u - 1 else a.2 u)
+        by_cases hu : u ∈ cn G v
+        · rw [if_pos hu]
+          have h2 := hall u hu
+          omega
+        · rw [if_neg hu]
+          exact h.2 u
+    · rw [if_pos hv, if_neg hall]
+      exact h
+  · rw [if_neg hv]
+    exact h
+
+/-- Deleting redundant vertices keeps a dominating set dominating. -/
+theorem prune_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) (hD : IsDominating G D) :
+    IsDominating G (prune G D).1 := by
+  have h0 : DelInv G (D, cntOf G D) := ⟨fun u => rfl, cnt_of_isDominating G D hD⟩
+  have h1 := runLoop_inv (delStep G) (DelInv G) (fun a v h => delStep_inv G a v h)
+    (D, cntOf G D) h0 D.toList
+  show IsDominating G (runLoop (delStep G) (D, cntOf G D) D.toList).1.1
+  refine isDominating_of_cnt G _ (fun u => ?_)
+  have h2 := h1.1 u
+  have h3 := h1.2 u
+  omega
+
+/-- Every mode of `reverse_delete_dominating_set` returns a dominating set. -/
+theorem reverseDelete_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) : IsDominating G (reverseDelete G mode).1 := by
+  have h0 : DelInv G ((Finset.univ : Finset V), (fun u => G.degree u + 1)) :=
+    ⟨fun u => (cntOf_univ G u).symm, fun u => Nat.le_add_left 1 _⟩
+  have h1 := runLoop_inv (delStep G) (DelInv G) (fun a v h => delStep_inv G a v h)
+    ((Finset.univ : Finset V), (fun u => G.degree u + 1)) h0 (rdOrder G mode)
+  show IsDominating G (runLoop (delStep G) ((Finset.univ : Finset V), (fun u => G.degree u + 1))
+    (rdOrder G mode)).1.1
+  refine isDominating_of_cnt G _ (fun u => ?_)
+  have h2 := h1.1 u
+  have h3 := h1.2 u
+  omega
+
+/-- The invariant of the sweep: every dominated vertex is chosen or adjacent to a chosen one. -/
+def CdInv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Finset V × Finset V) : Prop :=
+  ∀ u ∈ st.2, u ∈ st.1 ∨ ∃ x ∈ st.1, G.Adj x u
+
+theorem cdStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × Finset V) (v : V) (h : CdInv G a) :
+    CdInv G (cdStep G a v).1 := by
+  unfold cdStep
+  by_cases h1 : a.2.card = Fintype.card V
+  · rw [if_pos h1]
+    exact h
+  · rw [if_neg h1]
+    by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
+    · rw [if_pos h2]
+      exact h
+    · rw [if_neg h2]
+      intro u hu
+      show u ∈ insert v a.1 ∨ ∃ x ∈ insert v a.1, G.Adj x u
+      have hu' : u ∈ a.2 ∪ cn G v := hu
+      rcases Finset.mem_union.1 hu' with hu1 | hu1
+      · rcases h u hu1 with h3 | ⟨x, hx, hax⟩
+        · exact Or.inl (Finset.mem_insert_of_mem h3)
+        · exact Or.inr ⟨x, Finset.mem_insert_of_mem hx, hax⟩
+      · rcases (mem_cn G v u).1 hu1 with h3 | h3
+        · left
+          rw [h3]
+          exact Finset.mem_insert_self v a.1
+        · exact Or.inr ⟨v, Finset.mem_insert_self v a.1, h3⟩
+
+theorem cdStep_mono {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × Finset V) (v x : V) (hx : x ∈ a.2) :
+    x ∈ (cdStep G a v).1.2 := by
+  unfold cdStep
+  by_cases h1 : a.2.card = Fintype.card V
+  · rw [if_pos h1]
+    exact hx
+  · rw [if_neg h1]
+    by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
+    · rw [if_pos h2]
+      exact hx
+    · rw [if_neg h2]
+      exact Finset.mem_union_left _ hx
+
+theorem cdStep_new {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × Finset V) (v : V) : v ∈ (cdStep G a v).1.2 := by
+  unfold cdStep
+  by_cases h1 : a.2.card = Fintype.card V
+  · rw [if_pos h1]
+    show v ∈ a.2
+    rw [Finset.eq_univ_of_card a.2 h1]
+    exact Finset.mem_univ v
+  · rw [if_neg h1]
+    by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
+    · rw [if_pos h2]
+      exact h2 v ((mem_cn G v v).2 (Or.inl rfl))
+    · rw [if_neg h2]
+      exact Finset.mem_union_right _ ((mem_cn G v v).2 (Or.inl rfl))
+
+/-- A sweep over a list that contains every vertex returns a dominating set. -/
+theorem cdLoop_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (l : List V) (hl : ∀ v, v ∈ l) :
+    IsDominating G (runLoop (cdStep G) ((∅ : Finset V), (∅ : Finset V)) l).1.1 := by
+  have h1 := runLoop_inv (cdStep G) (CdInv G) (fun a v h => cdStep_inv G a v h)
+    ((∅ : Finset V), (∅ : Finset V)) (fun u hu => by simp at hu) l
+  have h2 := runLoop_cover (cdStep G) (fun (a : Finset V × Finset V) x => x ∈ a.2)
+    (fun a v x hx => cdStep_mono G a v x hx) (fun a v => cdStep_new G a v)
+    ((∅ : Finset V), (∅ : Finset V)) l
+  intro u
+  exact h1 u (h2 u (hl u))
+
+theorem mem_of_perm_univ {V : Type*} [DecidableEq V] [Fintype V] (l : List V)
+    (h : l.Perm (Finset.univ : Finset V).toList) : ∀ v, v ∈ l := fun v =>
+  h.mem_iff.2 (Finset.mem_toList.2 (Finset.mem_univ v))
+
+/-- `greedy_closed_degree_dominating_set` returns a dominating set. -/
+theorem closedDegree_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (closedDegree G).1 := by
+  unfold closedDegree
+  exact prune_dominating G _
+    (cdLoop_dominating G (cdOrder G) (mem_of_perm_univ _ (cdOrder_perm G)))
+
+/-- The score sweeps return dominating sets, for every score. -/
+theorem scoreSweep_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (score : V → ℕ) (setup : ℕ) :
+    IsDominating G (scoreSweep G score setup).1 := by
+  unfold scoreSweep
+  exact prune_dominating G _
+    (cdLoop_dominating G (sweepOrder score) (mem_of_perm_univ _ (sweepOrder_perm score)))
+
+theorem lowDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (lowDegreeWitness G).1 := by
+  unfold lowDegreeWitness
+  exact scoreSweep_dominating G _ _
+
+/-- A graph with a vertex has a vertex of degree at most `avgThreshold`. -/
+theorem exists_low_degree {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (hV : Nonempty V) : ∃ w, G.degree w ≤ avgThreshold G := by
+  by_contra hcon
+  push_neg at hcon
+  have hn : 0 < Fintype.card V := Fintype.card_pos_iff.2 hV
+  have hall : ∀ w : V, avgThreshold G + 1 ≤ G.degree w := fun w => hcon w
+  have hsum : Fintype.card V * (avgThreshold G + 1) ≤ 2 * G.edgeFinset.card := by
+    calc Fintype.card V * (avgThreshold G + 1) = ∑ w : V, (avgThreshold G + 1) := by simp
+      _ ≤ ∑ w : V, G.degree w := Finset.sum_le_sum (fun w _ => hall w)
+      _ = 2 * G.edgeFinset.card := G.sum_degrees_eq_twice_card_edges
+  have h1 : (2 * G.edgeFinset.card) / max 1 (Fintype.card V) ≤ avgThreshold G := by
+    unfold avgThreshold
+    exact le_max_right _ _
+  have h2 : max 1 (Fintype.card V) = Fintype.card V := max_eq_right hn
+  rw [h2] at h1
+  have h3 := Nat.lt_mul_div_succ (2 * G.edgeFinset.card) hn
+  have h4 : Fintype.card V * ((2 * G.edgeFinset.card) / Fintype.card V + 1) ≤
+      Fintype.card V * (avgThreshold G + 1) :=
+    Nat.mul_le_mul_left _ (Nat.succ_le_succ h1)
+  exact lt_irrefl _ (lt_of_lt_of_le h3 (le_trans h4 hsum))
+
+theorem mediumDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] : IsDominating G (mediumDegreeWitness G).1 := by
+  unfold mediumDegreeWitness
+  split_ifs with h
+  · exact scoreSweep_dominating G _ _
+  · by_cases hV : Nonempty V
+    · exfalso
+      apply h
+      obtain ⟨w, hw⟩ := exists_low_degree G hV
+      exact ⟨w, Finset.mem_filter.2 ⟨Finset.mem_univ w, hw⟩⟩
+    · intro v
+      exact absurd ⟨v⟩ hV
+
+end Vega
+
+/-!
+# `maxCoverage` returns a dominating set
+
+`Vega.MeteredCover` writes `greedy_max_coverage_dominating_set` as a program with a lazy bucket
+queue. This module proves that its output dominates the graph.
+
+The state of the queue (`CovState`) satisfies three invariants at the beginning of each round.
+
+* `CovR`: a vertex is undominated exactly when it is neither selected nor adjacent to a selected
+  vertex.
+* `CovL`: the gain of an unselected vertex is at least the number of undominated vertices of its
+  closed neighbourhood.
+* `CovBex`: an unselected vertex of positive gain `g` has `g` at most the pointer `top`, and an
+  entry in the bucket `g`.
+
+Popping discards stale entries without touching the entry of any vertex of positive gain
+(`popNext_inv`), and when the pointer reaches `0` no unselected vertex has positive gain
+(`popNext_none`). While a vertex `w` becomes dominated, the gains of the vertices of its closed
+neighbourhood are decremented one at a time, so the lower bound holds with a slack of one for the
+vertices still to be decremented (`CovSl`, `decLoop_inv`). If the queue returned nothing while a
+vertex `u` is undominated, `u` would be unselected with gain at least one (`CovL`), against
+`CovBex` and the pointer `0`. The rounds therefore end with no undominated vertex, after at most
+`n` selections (`coverRun_dominating`), and the pruning keeps the set dominating
+(`maxCoverage_dominating`).
+-/
+
+namespace Vega
+
+open Finset
+
+/-- `CovBex ex st`: every unselected vertex `z`, other than `ex`, with positive gain `g`, has
+`g ≤ top` and an entry in the bucket `g`. -/
+def CovBex {V : Type*} (ex : Option V) (st : CovState V) : Prop :=
+  ∀ z, z ∉ st.sel → ex ≠ some z → 1 ≤ st.gain z →
+    st.gain z ≤ st.top ∧ z ∈ st.buckets (st.gain z)
+
+/-- A vertex is undominated exactly when no selected vertex is in its closed neighbourhood. -/
+def CovR {V : Type*} (G : SimpleGraph V) (st : CovState V) : Prop :=
+  ∀ x, x ∈ st.und ↔ ¬ (x ∈ st.sel ∨ ∃ y ∈ st.sel, G.Adj y x)
+
+/-- The gain is at least the number of undominated vertices of the closed neighbourhood. -/
+def CovL {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : CovState V) : Prop :=
+  ∀ z, z ∉ st.sel → ((cn G z).filter (fun x => x ∈ st.und)).card ≤ st.gain z
+
+/-- `CovL` with a slack of one for the vertices of the list. -/
+def CovSl {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : CovState V) (zs : List V) : Prop :=
+  ∀ z, z ∉ st.sel →
+    ((cn G z).filter (fun x => x ∈ st.und)).card + (if z ∈ zs then 1 else 0) ≤ st.gain z
+
+theorem covSl_nil {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : CovState V) (h : CovSl G st []) : CovL G st := by
+  intro z hz
+  have := h z hz
+  simpa using this
+
+theorem bex_mono {V : Type*} (st : CovState V) (h : CovBex none st) (ex : Option V) :
+    CovBex ex st :=
+  fun z hz _ h1 => h z hz (fun h' => by cases h') h1
+
+theorem bex_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : List V)
+    (hb : st.buckets st.top = c :: rest) (ex : Option V) (hB : CovBex ex st)
+    (hc : ex = some c ∨ c ∈ st.sel ∨ st.gain c ≠ st.top) :
+    CovBex ex { st with buckets := Function.update st.buckets st.top rest } := by
+  intro z hz hex h1
+  obtain ⟨h2, h3⟩ := hB z hz hex h1
+  refine ⟨h2, ?_⟩
+  show z ∈ Function.update st.buckets st.top rest (st.gain z)
+  rw [Function.update_apply]
+  by_cases hg : st.gain z = st.top
+  · rw [if_pos hg]
+    have h4 : z ∈ c :: rest := by
+      rw [← hb]
+      rw [hg] at h3
+      exact h3
+    rcases List.mem_cons.mp h4 with h5 | h5
+    · exfalso
+      rcases hc with h | h | h
+      · exact hex (by rw [h5]; exact h)
+      · exact hz (by rw [h5]; exact h)
+      · apply h
+        rw [← h5]
+        exact hg
+    · exact h5
+  · rw [if_neg hg]
+    exact h3
+
+theorem bex_down {V : Type*} (st : CovState V) (h0 : st.top ≠ 0) (hb : st.buckets st.top = [])
+    (ex : Option V) (hB : CovBex ex st) : CovBex ex { st with top := st.top - 1 } := by
+  intro z hz hex h1
+  obtain ⟨h2, h3⟩ := hB z hz hex h1
+  have hne : st.gain z ≠ st.top := by
+    intro hg
+    rw [hg, hb] at h3
+    simp at h3
+  refine ⟨?_, h3⟩
+  show st.gain z ≤ st.top - 1
+  omega
+
+theorem popNext_inv {V : Type*} [DecidableEq V] :
+    ∀ (fuel : ℕ) (st : CovState V) (o : Option V) (sp : CovState V) (k : ℕ),
+      popNext fuel st = (o, sp, k) → CovBex none st →
+      sp.gain = st.gain ∧ sp.sel = st.sel ∧ sp.und = st.und ∧ CovBex o sp := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro st o sp k h hB
+    simp only [popNext, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, hB⟩
+  | succ f ih =>
+    intro st o sp k h hB
+    simp only [popNext] at h
+    by_cases h0 : st.top = 0
+    · rw [if_pos h0] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact ⟨rfl, rfl, rfl, hB⟩
+    · rw [if_neg h0] at h
+      rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
+      · simp only [hb] at h
+        rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
+        simp only [hr, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        obtain ⟨a1, a2, a3, a4⟩ := ih _ _ _ _ hr (bex_down st h0 hb none hB)
+        exact ⟨a1, a2, a3, a4⟩
+      · simp only [hb] at h
+        by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
+        · rw [if_pos hc] at h
+          rcases hr : popNext f
+              { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
+          simp only [hr, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          obtain ⟨a1, a2, a3, a4⟩ :=
+            ih _ _ _ _ hr (bex_pop st c rest hb none hB (Or.inr hc))
+          exact ⟨a1, a2, a3, a4⟩
+        · rw [if_neg hc] at h
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact ⟨rfl, rfl, rfl,
+            bex_pop st c rest hb (some c) (bex_mono st hB _) (Or.inl rfl)⟩
+
+/-- When the queue returns nothing, the pointer is `0`, if the fuel is large enough. -/
+theorem popNext_none {V : Type*} [DecidableEq V] :
+    ∀ (fuel : ℕ) (st : CovState V) (sp : CovState V) (k : ℕ),
+      popNext fuel st = (none, sp, k) → covPhi st + st.top < fuel → sp.top = 0 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro st sp k h hlt
+    omega
+  | succ f ih =>
+    intro st sp k h hlt
+    simp only [popNext] at h
+    by_cases h0 : st.top = 0
+    · rw [if_pos h0] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨_, rfl, _⟩ := h
+      exact h0
+    · rw [if_neg h0] at h
+      rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
+      · simp only [hb] at h
+        rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
+        simp only [hr, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        have hp := covPhi_dec_top st h0 hb
+        refine ih _ _ _ hr ?_
+        show covPhi { st with top := st.top - 1 } + (st.top - 1) < f
+        rw [hp]
+        omega
+      · simp only [hb] at h
+        have hp := covPhi_pop st c rest hb
+        by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
+        · rw [if_pos hc] at h
+          rcases hr : popNext f
+              { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
+          simp only [hr, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          refine ih _ _ _ hr ?_
+          show covPhi { st with buckets := Function.update st.buckets st.top rest } + st.top < f
+          omega
+        · rw [if_neg hc] at h
+          exact absurd h (by simp)
+
+theorem decStep_gain {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : CovState V)
+    (a : ℕ) (h : decStep st z = (st', a)) :
+    ∀ x, st'.gain x = if x = z ∧ z ∉ st.sel then st.gain x - 1 else st.gain x := by
+  intro x
+  unfold decStep at h
+  split_ifs at h with h1 h2
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    simp [h1]
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    by_cases hxz : x = z <;> simp [Function.update_apply, hxz, h1]
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    by_cases hxz : x = z <;> simp [Function.update_apply, hxz, h1]
+
+theorem decStep_B {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : CovState V)
+    (a : ℕ) (h : decStep st z = (st', a)) (hB : CovBex none st) : CovBex none st' := by
+  unfold decStep at h
+  split_ifs at h with h1 h2
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact hB
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    intro x hx _ hg
+    have hx' : x ∉ st.sel := hx
+    by_cases hxz : x = z
+    · have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain z - 1 := by
+        rw [hxz]
+        simp
+      have hgz : 1 ≤ st.gain z := by omega
+      have hb := hB z h1 (fun h' => by cases h') hgz
+      show Function.update st.gain z (st.gain z - 1) x ≤ st.top ∧
+        x ∈ Function.update st.buckets (st.gain z - 1) (z :: st.buckets (st.gain z - 1))
+          (Function.update st.gain z (st.gain z - 1) x)
+      rw [hgx]
+      have hb1 := hb.1
+      refine ⟨by omega, ?_⟩
+      rw [Function.update_apply, if_pos rfl, hxz]
+      simp
+    · have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain x := by
+        simp [Function.update_apply, hxz]
+      have hg1 : 1 ≤ Function.update st.gain z (st.gain z - 1) x := hg
+      rw [hgx] at hg1
+      obtain ⟨b1, b2⟩ := hB x hx' (fun h' => by cases h') hg1
+      show Function.update st.gain z (st.gain z - 1) x ≤ st.top ∧
+        x ∈ Function.update st.buckets (st.gain z - 1) (z :: st.buckets (st.gain z - 1))
+          (Function.update st.gain z (st.gain z - 1) x)
+      rw [hgx]
+      refine ⟨b1, ?_⟩
+      rw [Function.update_apply]
+      split_ifs with h3
+      · have h4 : x ∈ st.buckets (st.gain z - 1) := by
+          rw [← h3]
+          exact b2
+        exact List.mem_cons_of_mem _ h4
+      · exact b2
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    intro x hx _ hg
+    have hx' : x ∉ st.sel := hx
+    by_cases hxz : x = z
+    · exfalso
+      have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain z - 1 := by
+        rw [hxz]
+        simp
+      have hg1 : 1 ≤ Function.update st.gain z (st.gain z - 1) x := hg
+      rw [hgx] at hg1
+      exact h2 hg1
+    · have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain x := by
+        simp [Function.update_apply, hxz]
+      have hg1 : 1 ≤ Function.update st.gain z (st.gain z - 1) x := hg
+      rw [hgx] at hg1
+      obtain ⟨b1, b2⟩ := hB x hx' (fun h' => by cases h') hg1
+      show Function.update st.gain z (st.gain z - 1) x ≤ st.top ∧
+        x ∈ st.buckets (Function.update st.gain z (st.gain z - 1) x)
+      rw [hgx]
+      exact ⟨b1, b2⟩
+
+theorem decLoop_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (zs : List V) (st st' : CovState V) (a : ℕ), decLoop zs st = (st', a) → zs.Nodup →
+      CovSl G st zs → CovBex none st → CovL G st' ∧ CovBex none st' := by
+  intro zs
+  induction zs with
+  | nil =>
+    intro st st' a h _ hSl hB
+    simp only [decLoop, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨covSl_nil G _ hSl, hB⟩
+  | cons z zs ih =>
+    intro st st' a h hnd hSl hB
+    simp only [decLoop] at h
+    rcases h1 : decStep st z with ⟨s1, a1⟩
+    rcases h2 : decLoop zs s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨b1, b2, b3, _, _⟩ := decStep_spec st z s1 a1 h1
+    have hg := decStep_gain st z s1 a1 h1
+    have hB1 := decStep_B st z s1 a1 h1 hB
+    have hnd' := List.nodup_cons.mp hnd
+    have hSl1 : CovSl G s1 zs := by
+      intro x hx
+      have hx' : x ∉ st.sel := by
+        rw [← b2]
+        exact hx
+      have e := hSl x hx'
+      have eg := hg x
+      rw [b3]
+      by_cases hxz : x = z
+      · have hxs : x ∉ zs := by
+          rw [hxz]
+          exact hnd'.1
+        have hzs : z ∉ st.sel := by
+          rw [← hxz]
+          exact hx'
+        have hmem : x ∈ z :: zs := by simp [hxz]
+        rw [if_pos hmem] at e
+        rw [if_pos ⟨hxz, hzs⟩] at eg
+        rw [if_neg hxs, eg]
+        omega
+      · rw [if_neg (fun hc => hxz hc.1)] at eg
+        by_cases hx2 : x ∈ zs
+        · have hmem : x ∈ z :: zs := by simp [hx2]
+          rw [if_pos hmem] at e
+          rw [if_pos hx2, eg]
+          exact e
+        · have hmem : ¬ x ∈ z :: zs := by simp [hxz, hx2]
+          rw [if_neg hmem] at e
+          rw [if_neg hx2, eg]
+          exact e
+    exact ih s1 s2 a2 h2 hnd'.2 hSl1 hB1
+
+/-- The number of undominated vertices of a closed neighbourhood when `w` leaves the undominated
+set. -/
+theorem card_filter_erase {V : Type*} [DecidableEq V] (A U : Finset V) (w : V) :
+    (A.filter (fun x => x ∈ U.erase w)).card + (if w ∈ A ∧ w ∈ U then 1 else 0) =
+      (A.filter (fun x => x ∈ U)).card := by
+  by_cases h : w ∈ A ∧ w ∈ U
+  · rw [if_pos h]
+    have hs : A.filter (fun x => x ∈ U.erase w) = (A.filter (fun x => x ∈ U)).erase w := by
+      ext y
+      simp only [Finset.mem_filter, Finset.mem_erase]
+      tauto
+    rw [hs]
+    exact Finset.card_erase_add_one (Finset.mem_filter.mpr ⟨h.1, h.2⟩)
+  · rw [if_neg h, add_zero]
+    apply congrArg Finset.card
+    apply Finset.filter_congr
+    intro y hy
+    rw [Finset.mem_erase]
+    constructor
+    · intro h'
+      exact h'.2
+    · intro hU
+      refine ⟨?_, hU⟩
+      intro hyw
+      apply h
+      rw [← hyw]
+      exact ⟨hy, hU⟩
+
+theorem wStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : CovState V) (w : V) (st' : CovState V) (a : ℕ)
+    (h : wStep G st w = (st', a)) (hw : w ∈ st.und) (hL : CovL G st) (hB : CovBex none st) :
+    st'.sel = st.sel ∧ st'.top = st.top ∧ (∀ x, x ∈ st'.und ↔ x ∈ st.und ∧ x ≠ w) ∧
+      CovL G st' ∧ CovBex none st' := by
+  obtain ⟨b1, b2, b3, _, _⟩ := wStep_spec G st w st' a h
+  have hSl : CovSl G ({ st with und := st.und.erase w } : CovState V) (cn G w).toList := by
+    intro z hz
+    have hz' : z ∉ st.sel := hz
+    have e := hL z hz'
+    have hc := card_filter_erase (cn G z) st.und w
+    show ((cn G z).filter (fun x => x ∈ st.und.erase w)).card +
+      (if z ∈ (cn G w).toList then 1 else 0) ≤ st.gain z
+    by_cases hzw : z ∈ cn G w
+    · have hwz : w ∈ cn G z := (mem_cn_comm G z w).mp hzw
+      have hm : z ∈ (cn G w).toList := Finset.mem_toList.mpr hzw
+      rw [if_pos hm]
+      rw [if_pos ⟨hwz, hw⟩] at hc
+      omega
+    · have hwz : w ∉ cn G z := fun h' => hzw ((mem_cn_comm G z w).mpr h')
+      have hm : z ∉ (cn G w).toList := fun h' => hzw (Finset.mem_toList.mp h')
+      rw [if_neg hm]
+      rw [if_neg (fun h' => hwz h'.1)] at hc
+      omega
+  have hB0 : CovBex none ({ st with und := st.und.erase w } : CovState V) :=
+    fun z hz hex h1 => hB z hz hex h1
+  have key : CovL G st' ∧ CovBex none st' := by
+    unfold wStep at h
+    rcases hd : decLoop (cn G w).toList { st with und := st.und.erase w } with ⟨s1, a1⟩
+    simp only [hd, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact decLoop_inv G _ _ s1 a1 hd (Finset.nodup_toList _) hSl hB0
+  refine ⟨b2, b1, ?_, key.1, key.2⟩
+  intro x
+  rw [b3, Finset.mem_erase]
+  exact and_comm
+
+theorem wLoop_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (ws : List V) (st st' : CovState V) (a : ℕ), wLoop G ws st = (st', a) → ws.Nodup →
+      (∀ w ∈ ws, w ∈ st.und) → CovL G st → CovBex none st →
+      st'.sel = st.sel ∧ st'.top = st.top ∧ (∀ x, x ∈ st'.und ↔ x ∈ st.und ∧ x ∉ ws) ∧
+        CovL G st' ∧ CovBex none st' := by
+  intro ws
+  induction ws with
+  | nil =>
+    intro st st' a h _ _ hL hB
+    simp only [wLoop, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, fun x => by simp, hL, hB⟩
+  | cons w ws ih =>
+    intro st st' a h hnd hsub hL hB
+    simp only [wLoop] at h
+    rcases h1 : wStep G st w with ⟨s1, a1⟩
+    rcases h2 : wLoop G ws s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨b1, b2, b3, b4, b5⟩ := wStep_inv G st w s1 a1 h1 (hsub w (by simp)) hL hB
+    have hnd' := List.nodup_cons.mp hnd
+    have hsub' : ∀ x ∈ ws, x ∈ s1.und := by
+      intro x hx
+      rw [b3 x]
+      refine ⟨hsub x (List.mem_cons_of_mem _ hx), ?_⟩
+      intro hxw
+      apply hnd'.1
+      rw [← hxw]
+      exact hx
+    obtain ⟨c1, c2, c3, c4, c5⟩ := ih s1 s2 a2 h2 hnd'.2 hsub' b4 b5
+    refine ⟨c1.trans b1, c2.trans b2, fun x => ?_, c4, c5⟩
+    rw [c3 x, b3 x]
+    simp only [List.mem_cons]
+    tauto
+
+theorem selectVertex_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (s : V) (sp st' : CovState V) (a : ℕ)
+    (h : selectVertex G s sp = (st', a)) (hR : CovR G sp) (hL : CovL G sp)
+    (hB : CovBex (some s) sp) :
+    st'.sel = insert s sp.sel ∧ st'.top = sp.top ∧ CovR G st' ∧ CovL G st' ∧
+      CovBex none st' := by
+  unfold selectVertex at h
+  rcases hw : wLoop G (newly G s sp.und) { sp with sel := insert s sp.sel } with ⟨s1, a1⟩
+  simp only [hw, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  have hnd : (newly G s sp.und).Nodup := Finset.nodup_toList _
+  have hmem : ∀ x, x ∈ newly G s sp.und ↔ x ∈ cn G s ∧ x ∈ sp.und := by
+    intro x
+    unfold newly
+    rw [Finset.mem_toList, Finset.mem_filter]
+  have hsub : ∀ w ∈ newly G s sp.und,
+      w ∈ ({ sp with sel := insert s sp.sel } : CovState V).und :=
+    fun w hw' => ((hmem w).mp hw').2
+  have hL0 : CovL G ({ sp with sel := insert s sp.sel } : CovState V) := by
+    intro z hz
+    exact hL z (fun h' => hz (Finset.mem_insert_of_mem h'))
+  have hB0 : CovBex none ({ sp with sel := insert s sp.sel } : CovState V) := by
+    intro z hz _ h1
+    have hz1 : z ∉ sp.sel := fun h' => hz (Finset.mem_insert_of_mem h')
+    have hz2 : z ≠ s := by
+      intro h'
+      apply hz
+      rw [h']
+      exact Finset.mem_insert_self _ _
+    exact hB z hz1 (fun h' => hz2 (Option.some.inj h').symm) h1
+  obtain ⟨c1, c2, c3, c4, c5⟩ := wLoop_inv G _ _ _ _ hw hnd hsub hL0 hB0
+  have c1' : s1.sel = insert s sp.sel := c1
+  refine ⟨c1', c2, ?_, c4, c5⟩
+  intro x
+  have e1 : x ∈ s1.und ↔ x ∈ sp.und ∧ x ∉ newly G s sp.und := c3 x
+  have e2 := hR x
+  have e3 := hmem x
+  have e4 : (x ∈ insert s sp.sel ∨ ∃ y ∈ insert s sp.sel, G.Adj y x) ↔
+      ((x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) ∨ x ∈ cn G s) := by
+    rw [mem_cn]
+    simp only [Finset.mem_insert, exists_eq_or_imp]
+    tauto
+  rw [c1', e1]
+  tauto
+
+theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (f : ℕ) (st : CovState V) (D : Finset V) (b : ℕ), coverRun G f st = (D, b) →
+      CovR G st → CovL G st → CovBex none st → Fintype.card V < f + st.sel.card →
+      IsDominating G D := by
+  intro f
+  induction f with
+  | zero =>
+    intro st D b h _ _ _ hc
+    exfalso
+    have := Finset.card_le_univ st.sel
+    omega
+  | succ f ih =>
+    intro st D b h hR hL hB hc
+    simp only [coverRun] at h
+    by_cases hu : st.und = ∅
+    · rw [if_pos hu] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, _⟩ := h
+      unfold IsDominating
+      intro v
+      by_contra hv
+      have hx := (hR v).mpr hv
+      rw [hu] at hx
+      simp at hx
+    · rw [if_neg hu] at h
+      rcases hp : popNext (covPhi st + st.top + 1) st with ⟨o, sp, k⟩
+      obtain ⟨a1, a2, a3, a4⟩ := popNext_inv _ st o sp k hp hB
+      rw [hp] at h
+      cases o with
+      | none =>
+        exfalso
+        have hlt : covPhi st + st.top < covPhi st + st.top + 1 := Nat.lt_succ_self _
+        have htop := popNext_none _ st sp k hp hlt
+        obtain ⟨u, hu'⟩ := Finset.nonempty_iff_ne_empty.mpr hu
+        have hus : u ∉ st.sel := fun hm => (hR u).mp hu' (Or.inl hm)
+        have hcard : 1 ≤ ((cn G u).filter (fun x => x ∈ st.und)).card :=
+          Finset.card_pos.mpr
+            ⟨u, Finset.mem_filter.mpr ⟨(mem_cn G u u).mpr (Or.inl rfl), hu'⟩⟩
+        have hg1 : 1 ≤ st.gain u := le_trans hcard (hL u hus)
+        have hus' : u ∉ sp.sel := by
+          rw [a2]
+          exact hus
+        have hb := a4 u hus' (fun h' => by cases h') (by rw [a1]; exact hg1)
+        have h5 := hb.1
+        rw [htop, a1] at h5
+        omega
+      | some s =>
+        rcases hs : selectVertex G s sp with ⟨st', a⟩
+        rcases hr : coverRun G f st' with ⟨D', b'⟩
+        simp only [hs, hr, Prod.mk.injEq] at h
+        obtain ⟨rfl, _⟩ := h
+        have hsn : s ∉ st.sel := (popNext_spec _ st (some s) sp k hp).2.2.2.1 s rfl
+        have hsn' : s ∉ sp.sel := by
+          rw [a2]
+          exact hsn
+        have hR' : CovR G sp := by
+          intro x
+          rw [a3, a2]
+          exact hR x
+        have hL' : CovL G sp := by
+          intro z hz
+          rw [a2] at hz
+          have := hL z hz
+          rw [a3, a1]
+          exact this
+        obtain ⟨d1, d2, d3, d4, d5⟩ := selectVertex_inv G s sp st' a hs hR' hL' a4
+        have hcard : Fintype.card V < f + st'.sel.card := by
+          rw [d1, Finset.card_insert_eq_ite, if_neg hsn', a2]
+          omega
+        exact ih st' _ b' hr d3 d4 d5 hcard
+
+/-- The initial state satisfies the invariants. -/
+theorem covInit_R {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : CovR G (covInit G) := by
+  intro x
+  show x ∈ (Finset.univ : Finset V) ↔ ¬ (x ∈ (∅ : Finset V) ∨ ∃ y ∈ (∅ : Finset V), G.Adj y x)
+  simp
+
+theorem covInit_L {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : CovL G (covInit G) := by
+  intro z _
+  show ((cn G z).filter (fun x => x ∈ (Finset.univ : Finset V))).card ≤ G.degree z + 1
+  calc ((cn G z).filter (fun x => x ∈ (Finset.univ : Finset V))).card ≤ (cn G z).card :=
+        Finset.card_filter_le _ _
+    _ ≤ G.degree z + 1 := cn_card_le G z
+
+theorem covInit_B {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : CovBex none (covInit G) := by
+  intro z _ _ _
+  refine ⟨?_, ?_⟩
+  · show G.degree z + 1 ≤ (Finset.univ : Finset V).sup (fun v => G.degree v + 1)
+    exact Finset.le_sup (f := fun v => G.degree v + 1) (Finset.mem_univ z)
+  · show z ∈ (Finset.univ : Finset V).toList.filter
+      (fun v => decide (G.degree v + 1 = G.degree z + 1))
+    exact List.mem_filter.mpr ⟨Finset.mem_toList.mpr (Finset.mem_univ z), by simp⟩
+
+/-- `maxCoverage` returns a dominating set. -/
+theorem maxCoverage_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (maxCoverage G).1 := by
+  unfold maxCoverage
+  rcases hr : coverRun G (Fintype.card V + 1) (covInit G) with ⟨D, b⟩
+  simp only
+  show IsDominating G (prune G D).1
+  refine prune_dominating G D ?_
+  refine coverRun_dominating G _ _ D b hr (covInit_R G) (covInit_L G) (covInit_B G) ?_
+  show Fintype.card V < Fintype.card V + 1 + (∅ : Finset V).card
+  rw [Finset.card_empty]
+  omega
+
+end Vega
+
+/-!
+# Furones as a Lean algorithm, and the main theorem for it
+
+`Vega.Main` states `thm_main` for an arbitrary algorithm `F` that returns the output of a portfolio.
+This module defines the algorithm: `furonesAlg` runs the strategies that `Vega.Metered*` write as
+programs that return a set (`reverseDelete` in its four modes, `closedDegree`, `maxCoverage`,
+`lowDegreeWitness` and `mediumDegreeWitness`) and returns the smallest of the eight sets. The eight
+sets are dominating sets by `Vega.Correct` and `Vega.CorrectCover`.
+
+The strategies that are not written here as programs that return a set (`c0` with the guided
+family, the swap searches, the pendant and isolated cascade and `baker_tscc`) enter through
+`ExtraSet`: a strategy given by a dominating set for each graph and a number of steps.
+`furonesAlgWith` returns the smallest of the eight sets and of the sets of a list of such
+strategies, and every statement below holds for every list.
+
+Proved here, with no hypothesis:
+
+* `furonesAlg_portfolio`, `furonesAlgWith_portfolio`: for every graph the output is the output of a
+  portfolio, so it is a dominating set no larger than the set of each strategy;
+* `furonesSteps_le`, `furonesSteps_bound`: the steps of the program are at most `95 n + 90 m + 3`,
+  at most `95 (n + n ^ 2) + 3` on a graph on `n` vertices, from the step bounds of the strategies;
+  `furonesStepsWith_bound` adds the steps of the extra strategies;
+* `furones_polyOf`, `furonesWith_polyOf`: the algorithm is polynomial-time, from the hypothesis
+  `FuronesRuns` (`FuronesRunsWith`) that a program whose metered steps are at most `T n` runs in `T`;
+* `thm_main_furones`, `thm_main_furones_with`: `thm_main` for the algorithm, in which the only
+  hypotheses besides the cited `VertexCoverHard`, `CoverCompose` and `FuronesRuns` are the
+  condition on the ratio on the cover graphs.
+-/
+
+namespace Vega
+
+open Finset
+
+open scoped Classical in
+/-- The eight sets that the strategies of the model return. -/
+noncomputable def furonesList {n : ℕ} (G : SimpleGraph (Fin n)) : List (Finset (Fin n)) :=
+  [(reverseDelete G RDMode.input).1, (reverseDelete G RDMode.reverseInput).1,
+    (reverseDelete G RDMode.highDegree).1, (reverseDelete G RDMode.lowDegree).1,
+    (closedDegree G).1, (maxCoverage G).1,
+    (lowDegreeWitness G).1, (mediumDegreeWitness G).1]
+
+theorem furonesList_ne {n : ℕ} (G : SimpleGraph (Fin n)) : furonesList G ≠ [] := by
+  unfold furonesList
+  simp
+
+open scoped Classical in
+theorem furonesList_dominating {n : ℕ} (G : SimpleGraph (Fin n)) :
+    ∀ C ∈ furonesList G, IsDominating G C := by
+  intro C hC
+  unfold furonesList at hC
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hC
+  rcases hC with h | h | h | h | h | h | h | h <;> rw [h]
+  · exact reverseDelete_dominating G _
+  · exact reverseDelete_dominating G _
+  · exact reverseDelete_dominating G _
+  · exact reverseDelete_dominating G _
+  · exact closedDegree_dominating G
+  · exact maxCoverage_dominating G
+  · exact lowDegreeWitness_dominating G
+  · exact mediumDegreeWitness_dominating G
+
+/-- A nonempty list has a smallest member. -/
+theorem exists_smallest {V : Type*} [DecidableEq V] (l : List (Finset V)) (h : l ≠ []) :
+    ∃ S ∈ l, ∀ C ∈ l, S.card ≤ C.card := by
+  classical
+  have hne : l.toFinset.Nonempty := by
+    obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil l h
+    exact ⟨a, List.mem_toFinset.2 ha⟩
+  obtain ⟨S, hS, hmin⟩ := Finset.exists_min_image l.toFinset Finset.card hne
+  exact ⟨S, List.mem_toFinset.1 hS, fun C hC => hmin C (List.mem_toFinset.2 hC)⟩
+
+/-- Furones: the smallest of the sets of the strategies. -/
+noncomputable def furonesAlg : DSAlg := fun _ G =>
+  Classical.choose (exists_smallest (furonesList G) (furonesList_ne G))
+
+theorem furonesAlg_portfolio (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesList G) (furonesAlg n G) := by
+  have h := Classical.choose_spec (exists_smallest (furonesList G) (furonesList_ne G))
+  exact ⟨h.1, furonesList_dominating G, h.2⟩
+
+theorem furonesAlg_dominating (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsDominating G (furonesAlg n G) :=
+  portfolio_dominating G (furonesList G) (furonesAlg n G) (furonesAlg_portfolio n G)
+
+open scoped Classical in
+/-- The steps of the program: the eight strategies. -/
+noncomputable def furonesSteps {n : ℕ} (G : SimpleGraph (Fin n)) : ℕ :=
+  (reverseDelete G RDMode.input).2 + (reverseDelete G RDMode.reverseInput).2 +
+    (reverseDelete G RDMode.highDegree).2 + (reverseDelete G RDMode.lowDegree).2 +
+    (closedDegree G).2 + (maxCoverage G).2 + (lowDegreeWitness G).2 +
+    (mediumDegreeWitness G).2
+
+open scoped Classical in
+/-- The steps of Furones are at most `95 n + 90 m + 3`. -/
+theorem furonesSteps_le {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * n + 90 * G.edgeFinset.card + 3 := by
+  have h1 := reverseDelete_steps_le G RDMode.input
+  have h2 := reverseDelete_steps_le G RDMode.reverseInput
+  have h3 := reverseDelete_steps_le G RDMode.highDegree
+  have h4 := reverseDelete_steps_le G RDMode.lowDegree
+  have h5 := closedDegree_steps_le G
+  have h6 := maxCoverage_steps_le G
+  have h7 := lowDegreeWitness_steps_le G
+  have h8 := mediumDegreeWitness_steps_le G
+  rw [Fintype.card_fin] at h1 h2 h3 h4 h5 h6 h7 h8
+  unfold furonesSteps
+  omega
+
+open scoped Classical in
+/-- The steps of Furones on a graph on `n` vertices are at most `95 (n + n ^ 2) + 3`. -/
+theorem furonesSteps_bound {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * (n + n * n) + 3 := by
+  have h1 := furonesSteps_le G
+  have h2 := edgeFinset_card_le G
+  omega
+
+/-- A bound `a (n + n ^ 2) + b` is a nondecreasing polynomial bound. -/
+theorem isPolyBound_affine (a b : ℕ) : IsPolyBound (fun n => a * (n + n * n) + b) := by
+  refine ⟨2, a + b, fun n => ?_⟩
+  show a * (n + n * n) + b ≤ (a + b) * (n + 1) ^ 2
+  have h1 : a * (n + n * n) ≤ a * (n + 1) ^ 2 := Nat.mul_le_mul_left a (by nlinarith)
+  have h2 : b ≤ b * (n + 1) ^ 2 := Nat.le_mul_of_pos_right b (by positivity)
+  calc a * (n + n * n) + b ≤ a * (n + 1) ^ 2 + b * (n + 1) ^ 2 := Nat.add_le_add h1 h2
+    _ = (a + b) * (n + 1) ^ 2 := by ring
+
+theorem monotone_affine (a b : ℕ) : Monotone (fun n : ℕ => a * (n + n * n) + b) := by
+  intro x y hxy
+  show a * (x + x * x) + b ≤ a * (y + y * y) + b
+  exact Nat.add_le_add_right
+    (Nat.mul_le_mul_left a (Nat.add_le_add hxy (Nat.mul_le_mul hxy hxy))) b
+
+open scoped Classical in
+/-- Cited (model of running time): the program `furonesAlg`, whose metered steps are
+`furonesSteps`, runs in `T` when `furonesSteps G ≤ T n` on every graph on `n` vertices. -/
+def FuronesRuns (RunsIn : DSAlg → (ℕ → ℕ) → Prop) : Prop :=
+  ∀ T : ℕ → ℕ, (∀ (n : ℕ) (G : SimpleGraph (Fin n)), furonesSteps G ≤ T n) →
+    RunsIn furonesAlg T
+
+/-- Furones is polynomial-time. -/
+theorem furones_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (h : FuronesRuns RunsIn) :
+    PolyOf RunsIn furonesAlg :=
+  ⟨fun n => 95 * (n + n * n) + 3, monotone_affine 95 3, isPolyBound_affine 95 3,
+    h _ (fun n G => furonesSteps_bound G)⟩
+
+/-- Main theorem for the algorithm `furonesAlg`: if from some number of vertices on its output on
+the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_furones (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (hF : FuronesRuns RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlg m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP :=
+  thm_main_timed RunsIn RunsInVC PEqNP hVC hcl furonesAlg (furones_polyOf RunsIn hF)
+    (fun n G => ⟨furonesList G, furonesAlg_portfolio n G⟩) hratio
+
+/-- A strategy of the portfolio given by what is proved of it: a dominating set and a number of
+steps for each graph. The strategies `c0` with the guided family, the swap searches, the cascade
+and `baker_tscc` enter the model in this form. -/
+structure ExtraSet where
+  out : ∀ n : ℕ, SimpleGraph (Fin n) → Finset (Fin n)
+  steps : ∀ n : ℕ, SimpleGraph (Fin n) → ℕ
+  dom : ∀ (n : ℕ) (G : SimpleGraph (Fin n)), IsDominating G (out n G)
+
+open scoped Classical in
+/-- The sets of the eight strategies and of the extra strategies. -/
+noncomputable def furonesListWith (ex : List ExtraSet) {n : ℕ} (G : SimpleGraph (Fin n)) :
+    List (Finset (Fin n)) :=
+  furonesList G ++ ex.map (fun E => E.out n G)
+
+theorem furonesListWith_ne (ex : List ExtraSet) {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesListWith ex G ≠ [] := by
+  obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil _ (furonesList_ne G)
+  exact List.ne_nil_of_mem (List.mem_append.mpr (Or.inl ha))
+
+theorem furonesListWith_dominating (ex : List ExtraSet) {n : ℕ} (G : SimpleGraph (Fin n)) :
+    ∀ C ∈ furonesListWith ex G, IsDominating G C := by
+  intro C hC
+  unfold furonesListWith at hC
+  rcases List.mem_append.mp hC with h | h
+  · exact furonesList_dominating G C h
+  · obtain ⟨E, _, hE⟩ := List.mem_map.mp h
+    rw [← hE]
+    exact E.dom n G
+
+/-- Furones with the extra strategies: the smallest of the sets of the eight strategies and of the
+extra strategies. -/
+noncomputable def furonesAlgWith (ex : List ExtraSet) : DSAlg := fun _ G =>
+  Classical.choose (exists_smallest (furonesListWith ex G) (furonesListWith_ne ex G))
+
+theorem furonesAlgWith_portfolio (ex : List ExtraSet) (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesListWith ex G) (furonesAlgWith ex n G) := by
+  have h := Classical.choose_spec
+    (exists_smallest (furonesListWith ex G) (furonesListWith_ne ex G))
+  exact ⟨h.1, furonesListWith_dominating ex G, h.2⟩
+
+theorem furonesAlgWith_dominating (ex : List ExtraSet) (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsDominating G (furonesAlgWith ex n G) :=
+  portfolio_dominating G (furonesListWith ex G) (furonesAlgWith ex n G)
+    (furonesAlgWith_portfolio ex n G)
+
+theorem extraSteps_sum_le (n : ℕ) (G : SimpleGraph (Fin n)) (B : ℕ) :
+    ∀ ex : List ExtraSet, (∀ E ∈ ex, E.steps n G ≤ B) →
+      (ex.map (fun E => E.steps n G)).sum ≤ ex.length * B := by
+  intro ex
+  induction ex with
+  | nil =>
+    intro _
+    simp
+  | cons E ex ih =>
+    intro h
+    have h1 : E.steps n G ≤ B := h E (by simp)
+    have h2 := ih (fun F hF => h F (List.mem_cons_of_mem _ hF))
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    have h3 : (ex.length + 1) * B = ex.length * B + B := by ring
+    omega
+
+open scoped Classical in
+/-- The steps of the program with the extra strategies. -/
+noncomputable def furonesStepsWith (ex : List ExtraSet) {n : ℕ} (G : SimpleGraph (Fin n)) : ℕ :=
+  furonesSteps G + (ex.map (fun E => E.steps n G)).sum
+
+open scoped Classical in
+/-- If each extra strategy takes at most `c (n + n ^ 2) + d` steps, the program takes at most
+`(95 + s c)(n + n ^ 2) + 3 + s d` steps, for `s` extra strategies. -/
+theorem furonesStepsWith_bound (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesStepsWith ex G ≤ (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d) := by
+  have h1 := furonesSteps_bound G
+  have h2 := extraSteps_sum_le n G (c * (n + n * n) + d) ex (fun E hE => hex E hE n G)
+  unfold furonesStepsWith
+  calc furonesSteps G + (ex.map (fun E => E.steps n G)).sum
+      ≤ (95 * (n + n * n) + 3) + ex.length * (c * (n + n * n) + d) := Nat.add_le_add h1 h2
+    _ = (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d) := by ring
+
+open scoped Classical in
+/-- Cited (model of running time), with the extra strategies. -/
+def FuronesRunsWith (ex : List ExtraSet) (RunsIn : DSAlg → (ℕ → ℕ) → Prop) : Prop :=
+  ∀ T : ℕ → ℕ, (∀ (n : ℕ) (G : SimpleGraph (Fin n)), furonesStepsWith ex G ≤ T n) →
+    RunsIn (furonesAlgWith ex) T
+
+/-- Furones with the extra strategies is polynomial-time when each of them takes polynomially many
+steps. -/
+theorem furonesWith_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (h : FuronesRunsWith ex RunsIn) : PolyOf RunsIn (furonesAlgWith ex) :=
+  ⟨fun n => (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d),
+    monotone_affine _ _, isPolyBound_affine _ _,
+    h _ (fun n G => furonesStepsWith_bound ex c d hex G)⟩
+
+/-- Main theorem for Furones with the extra strategies. -/
+theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (hF : FuronesRunsWith ex RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlgWith ex m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP :=
+  thm_main_timed RunsIn RunsInVC PEqNP hVC hcl (furonesAlgWith ex)
+    (furonesWith_polyOf RunsIn ex c d hex hF)
+    (fun n G => ⟨furonesListWith ex G, furonesAlgWith_portfolio ex n G⟩) hratio
+
+end Vega
+
+/-!
 ## The statements compared by the comparator
 
 Each theorem below restates, with explicit binders, a theorem of the modules above; the label
@@ -7900,5 +9602,190 @@ theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempt
       (Fintype.card V + G.edgeFinset.card) := by
   exact Vega.furones_programs_linear G X seeds₁ seeds₂ D₁ D₂ D pos pos₁ pos₂ r₁ r₂ r₃ r₄ S cands
     bakerSteps c nK hB hK o f st st' b hq hb hr go₁ go₂ st₁ st₂ fuel₁ fuel₂
+
+/-- Section `sec:main`: a vertex cover of a graph without isolated vertices is a dominating set of its cover graph. -/
+theorem cover_isDominating {V : Type*} (G : SimpleGraph V) (C : Finset V)
+    (hno : ∀ v, ∃ u, G.Adj v u) (hC : IsVertexCover G C) :
+    IsDominating (coverGraph G) (C.map Function.Embedding.inl) := by
+  exact Vega.cover_isDominating G C hno hC
+
+/-- Section `sec:main`: a dominating set of the cover graph gives a vertex cover of `G`. -/
+theorem toCover_isVertexCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) (hD : IsDominating (coverGraph G) D) :
+    IsVertexCover G (toCover G D) := by
+  exact Vega.toCover_isVertexCover G D hD
+
+/-- Section `sec:main`: the vertex cover obtained from a dominating set of the cover graph has at most as many vertices. -/
+theorem toCover_card {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) : (toCover G D).card ≤ D.card := by
+  exact Vega.toCover_card G D
+
+/-- Proposition `prop:ugcover`: the hardness of the dominating set on cover graphs follows from the hardness of the vertex cover. -/
+theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime) :
+    UGCoverHard PolyTime PEqNP := by
+  exact Vega.ugCoverHard_of PolyTime PolyTimeVC PEqNP hVC hcl
+
+/-- Theorem `thm:main`: if Furones returns on every graph the output of a portfolio, runs in polynomial time, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
+theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
+    (F : DSAlg) (hpoly : PolyTime F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main PolyTime PolyTimeVC PEqNP hVC hcl F hpoly hF hratio
+
+/-- Section `sec:main`: the lists written by the construction of the cover graph are the adjacencies between a vertex and an edge vertex of its cover graph. -/
+theorem mem_incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : Sym2 V) :
+    e ∈ (incLists G).1 u ↔ e ∈ G.edgeSet ∧ u ∈ e := by
+  exact Vega.mem_incLists G u e
+
+/-- Section `sec:main`: the adjacency between a vertex and an edge vertex of the cover graph is the membership in the list written by the construction. -/
+theorem coverBuild_adj {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : G.edgeSet) :
+    (coverGraph G).Adj (Sum.inl u) (Sum.inr e) ↔ (e : Sym2 V) ∈ (coverBuild G).1 u := by
+  exact Vega.coverBuild_adj G u e
+
+/-- Section `sec:main`: the construction of the cover graph takes at most `2 n + 6 m` steps. -/
+theorem coverBuild_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (coverBuild G).2 ≤ 2 * Fintype.card V + 6 * G.edgeFinset.card := by
+  exact Vega.coverBuild_steps_le G
+
+/-- Section `sec:main`: the cover graph has one vertex for each vertex and each edge of the graph. -/
+theorem coverSize_eq {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G = n + G.edgeFinset.card := by
+  exact Vega.coverSize_eq G
+
+/-- Section `sec:main`: the cover graph of a graph on `n` vertices has at most `n + n ^ 2` vertices. -/
+theorem coverSize_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G ≤ n + n * n := by
+  exact Vega.coverSize_le G
+
+/-- Section `sec:main`: the construction of the cover graph takes at most `2 n + 6 n ^ 2` steps on a graph on `n` vertices. -/
+theorem coverBuild_steps_bound {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    (coverBuild G).2 ≤ 2 * n + 6 * (n * n) := by
+  exact Vega.coverBuild_steps_bound G
+
+/-- Section `sec:main`: a polynomial bound on the steps of `A` gives a polynomial bound on the steps of the algorithm that builds the cover graph, runs `A` on it and replaces its output. -/
+theorem poly_compose {T : ℕ → ℕ} (hT : IsPolyBound T) :
+    IsPolyBound (fun n => coverStepBound n + T (n + n * n)) := by
+  exact Vega.poly_compose hT
+
+/-- Section `sec:main`: the closure of the polynomial-time algorithms under `coverAlg` follows from the composition of running times. -/
+theorem coverClosed_of (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (hc : CoverCompose RunsIn RunsInVC) : CoverClosed (PolyOf RunsInVC) (PolyOf RunsIn) := by
+  exact Vega.coverClosed_of RunsIn RunsInVC hc
+
+/-- Theorem `thm:main` with the running times given by `RunsIn`: if Furones returns on every graph the output of a portfolio, takes a polynomial number of steps, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_timed (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (PEqNP : Prop) (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP)
+    (hcl : CoverCompose RunsIn RunsInVC) (F : DSAlg) (hpoly : PolyOf RunsIn F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_timed RunsIn RunsInVC PEqNP hVC hcl F hpoly hF hratio
+
+/-- Section `sec:main`: the output of the Lean algorithm Furones is the output of a portfolio, so it is a dominating set no larger than the set of each strategy. -/
+theorem furonesAlg_portfolio (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesList G) (furonesAlg n G) := by
+  exact Vega.furonesAlg_portfolio n G
+
+open scoped Classical in
+/-- Section `sec:main`: the steps of the Lean algorithm Furones are at most `95 n + 90 m + 3`. -/
+theorem furonesSteps_le {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * n + 90 * G.edgeFinset.card + 3 := by
+  exact Vega.furonesSteps_le G
+
+open scoped Classical in
+/-- Section `sec:main`: the steps of the Lean algorithm Furones on a graph on `n` vertices are at most `95 (n + n ^ 2) + 3`. -/
+theorem furonesSteps_bound {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * (n + n * n) + 3 := by
+  exact Vega.furonesSteps_bound G
+
+/-- Section `sec:main`: the Lean algorithm Furones is polynomial-time, from the model of running time `FuronesRuns`. -/
+theorem furones_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (h : FuronesRuns RunsIn) :
+    PolyOf RunsIn furonesAlg := by
+  exact Vega.furones_polyOf RunsIn h
+
+/-- Theorem `thm:main` for the Lean algorithm Furones: if from some number of vertices on its output on the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_furones (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (hF : FuronesRuns RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlg m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_furones RunsIn RunsInVC PEqNP hVC hcl hF hratio
+
+/-- Section `sec:main`: every mode of `reverse_delete_dominating_set` returns a dominating set. -/
+theorem reverseDelete_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) : IsDominating G (reverseDelete G mode).1 := by
+  exact Vega.reverseDelete_dominating G mode
+
+/-- Section `sec:main`: the pruning keeps a dominating set dominating. -/
+theorem prune_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) (hD : IsDominating G D) :
+    IsDominating G (prune G D).1 := by
+  exact Vega.prune_dominating G D hD
+
+/-- Section `sec:main`: `greedy_closed_degree_dominating_set` returns a dominating set. -/
+theorem closedDegree_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (closedDegree G).1 := by
+  exact Vega.closedDegree_dominating G
+
+/-- Section `sec:main`: `low_degree_witness_dominating_set` returns a dominating set. -/
+theorem lowDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (lowDegreeWitness G).1 := by
+  exact Vega.lowDegreeWitness_dominating G
+
+/-- Section `sec:main`: `medium_degree_witness_dominating_set` returns a dominating set. -/
+theorem mediumDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] : IsDominating G (mediumDegreeWitness G).1 := by
+  exact Vega.mediumDegreeWitness_dominating G
+
+/-- Section `sec:main`: `greedy_max_coverage_dominating_set` returns a dominating set. -/
+theorem maxCoverage_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (maxCoverage G).1 := by
+  exact Vega.maxCoverage_dominating G
+
+/-- Section `sec:main`: the output of Furones with the extra strategies is the output of a portfolio, so it is a dominating set no larger than the set of each strategy. -/
+theorem furonesAlgWith_portfolio (ex : List ExtraSet) (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesListWith ex G) (furonesAlgWith ex n G) := by
+  exact Vega.furonesAlgWith_portfolio ex n G
+
+open scoped Classical in
+/-- Section `sec:main`: if each of the extra strategies takes at most `c (n + n ^ 2) + d` steps, Furones with them takes at most `(95 + s c)(n + n ^ 2) + 3 + s d` steps, for `s` extra strategies. -/
+theorem furonesStepsWith_bound (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesStepsWith ex G ≤ (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d) := by
+  exact Vega.furonesStepsWith_bound ex c d hex G
+
+/-- Section `sec:main`: Furones with the extra strategies is polynomial-time, from the model of running time `FuronesRunsWith`. -/
+theorem furonesWith_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (h : FuronesRunsWith ex RunsIn) : PolyOf RunsIn (furonesAlgWith ex) := by
+  exact Vega.furonesWith_polyOf RunsIn ex c d hex h
+
+/-- Theorem `thm:main` for Furones with the extra strategies: if from some number of vertices on its output on the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (hF : FuronesRunsWith ex RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlgWith ex m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_furones_with RunsIn RunsInVC PEqNP hVC hcl ex c d hex hF hratio
 
 end Vega.Public

@@ -303,4 +303,189 @@ theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempt
   exact Vega.furones_programs_linear G X seeds₁ seeds₂ D₁ D₂ D pos pos₁ pos₂ r₁ r₂ r₃ r₄ S cands
     bakerSteps c nK hB hK o f st st' b hq hb hr go₁ go₂ st₁ st₂ fuel₁ fuel₂
 
+/-- Section `sec:main`: a vertex cover of a graph without isolated vertices is a dominating set of its cover graph. -/
+theorem cover_isDominating {V : Type*} (G : SimpleGraph V) (C : Finset V)
+    (hno : ∀ v, ∃ u, G.Adj v u) (hC : IsVertexCover G C) :
+    IsDominating (coverGraph G) (C.map Function.Embedding.inl) := by
+  exact Vega.cover_isDominating G C hno hC
+
+/-- Section `sec:main`: a dominating set of the cover graph gives a vertex cover of `G`. -/
+theorem toCover_isVertexCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) (hD : IsDominating (coverGraph G) D) :
+    IsVertexCover G (toCover G D) := by
+  exact Vega.toCover_isVertexCover G D hD
+
+/-- Section `sec:main`: the vertex cover obtained from a dominating set of the cover graph has at most as many vertices. -/
+theorem toCover_card {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (D : Finset (V ⊕ G.edgeSet)) : (toCover G D).card ≤ D.card := by
+  exact Vega.toCover_card G D
+
+/-- Proposition `prop:ugcover`: the hardness of the dominating set on cover graphs follows from the hardness of the vertex cover. -/
+theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime) :
+    UGCoverHard PolyTime PEqNP := by
+  exact Vega.ugCoverHard_of PolyTime PolyTimeVC PEqNP hVC hcl
+
+/-- Theorem `thm:main`: if Furones returns on every graph the output of a portfolio, runs in polynomial time, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
+theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
+    (F : DSAlg) (hpoly : PolyTime F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main PolyTime PolyTimeVC PEqNP hVC hcl F hpoly hF hratio
+
+/-- Section `sec:main`: the lists written by the construction of the cover graph are the adjacencies between a vertex and an edge vertex of its cover graph. -/
+theorem mem_incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : Sym2 V) :
+    e ∈ (incLists G).1 u ↔ e ∈ G.edgeSet ∧ u ∈ e := by
+  exact Vega.mem_incLists G u e
+
+/-- Section `sec:main`: the adjacency between a vertex and an edge vertex of the cover graph is the membership in the list written by the construction. -/
+theorem coverBuild_adj {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (u : V) (e : G.edgeSet) :
+    (coverGraph G).Adj (Sum.inl u) (Sum.inr e) ↔ (e : Sym2 V) ∈ (coverBuild G).1 u := by
+  exact Vega.coverBuild_adj G u e
+
+/-- Section `sec:main`: the construction of the cover graph takes at most `2 n + 6 m` steps. -/
+theorem coverBuild_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (coverBuild G).2 ≤ 2 * Fintype.card V + 6 * G.edgeFinset.card := by
+  exact Vega.coverBuild_steps_le G
+
+/-- Section `sec:main`: the cover graph has one vertex for each vertex and each edge of the graph. -/
+theorem coverSize_eq {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G = n + G.edgeFinset.card := by
+  exact Vega.coverSize_eq G
+
+/-- Section `sec:main`: the cover graph of a graph on `n` vertices has at most `n + n ^ 2` vertices. -/
+theorem coverSize_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    coverSize G ≤ n + n * n := by
+  exact Vega.coverSize_le G
+
+/-- Section `sec:main`: the construction of the cover graph takes at most `2 n + 6 n ^ 2` steps on a graph on `n` vertices. -/
+theorem coverBuild_steps_bound {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    (coverBuild G).2 ≤ 2 * n + 6 * (n * n) := by
+  exact Vega.coverBuild_steps_bound G
+
+/-- Section `sec:main`: a polynomial bound on the steps of `A` gives a polynomial bound on the steps of the algorithm that builds the cover graph, runs `A` on it and replaces its output. -/
+theorem poly_compose {T : ℕ → ℕ} (hT : IsPolyBound T) :
+    IsPolyBound (fun n => coverStepBound n + T (n + n * n)) := by
+  exact Vega.poly_compose hT
+
+/-- Section `sec:main`: the closure of the polynomial-time algorithms under `coverAlg` follows from the composition of running times. -/
+theorem coverClosed_of (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (hc : CoverCompose RunsIn RunsInVC) : CoverClosed (PolyOf RunsInVC) (PolyOf RunsIn) := by
+  exact Vega.coverClosed_of RunsIn RunsInVC hc
+
+/-- Theorem `thm:main` with the running times given by `RunsIn`: if Furones returns on every graph the output of a portfolio, takes a polynomial number of steps, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_timed (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
+    (PEqNP : Prop) (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP)
+    (hcl : CoverCompose RunsIn RunsInVC) (F : DSAlg) (hpoly : PolyOf RunsIn F)
+    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_timed RunsIn RunsInVC PEqNP hVC hcl F hpoly hF hratio
+
+/-- Section `sec:main`: the output of the Lean algorithm Furones is the output of a portfolio, so it is a dominating set no larger than the set of each strategy. -/
+theorem furonesAlg_portfolio (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesList G) (furonesAlg n G) := by
+  exact Vega.furonesAlg_portfolio n G
+
+open scoped Classical in
+/-- Section `sec:main`: the steps of the Lean algorithm Furones are at most `95 n + 90 m + 3`. -/
+theorem furonesSteps_le {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * n + 90 * G.edgeFinset.card + 3 := by
+  exact Vega.furonesSteps_le G
+
+open scoped Classical in
+/-- Section `sec:main`: the steps of the Lean algorithm Furones on a graph on `n` vertices are at most `95 (n + n ^ 2) + 3`. -/
+theorem furonesSteps_bound {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesSteps G ≤ 95 * (n + n * n) + 3 := by
+  exact Vega.furonesSteps_bound G
+
+/-- Section `sec:main`: the Lean algorithm Furones is polynomial-time, from the model of running time `FuronesRuns`. -/
+theorem furones_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (h : FuronesRuns RunsIn) :
+    PolyOf RunsIn furonesAlg := by
+  exact Vega.furones_polyOf RunsIn h
+
+/-- Theorem `thm:main` for the Lean algorithm Furones: if from some number of vertices on its output on the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_furones (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (hF : FuronesRuns RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlg m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_furones RunsIn RunsInVC PEqNP hVC hcl hF hratio
+
+/-- Section `sec:main`: every mode of `reverse_delete_dominating_set` returns a dominating set. -/
+theorem reverseDelete_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) : IsDominating G (reverseDelete G mode).1 := by
+  exact Vega.reverseDelete_dominating G mode
+
+/-- Section `sec:main`: the pruning keeps a dominating set dominating. -/
+theorem prune_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) (hD : IsDominating G D) :
+    IsDominating G (prune G D).1 := by
+  exact Vega.prune_dominating G D hD
+
+/-- Section `sec:main`: `greedy_closed_degree_dominating_set` returns a dominating set. -/
+theorem closedDegree_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (closedDegree G).1 := by
+  exact Vega.closedDegree_dominating G
+
+/-- Section `sec:main`: `low_degree_witness_dominating_set` returns a dominating set. -/
+theorem lowDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (lowDegreeWitness G).1 := by
+  exact Vega.lowDegreeWitness_dominating G
+
+/-- Section `sec:main`: `medium_degree_witness_dominating_set` returns a dominating set. -/
+theorem mediumDegreeWitness_dominating {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] : IsDominating G (mediumDegreeWitness G).1 := by
+  exact Vega.mediumDegreeWitness_dominating G
+
+/-- Section `sec:main`: `greedy_max_coverage_dominating_set` returns a dominating set. -/
+theorem maxCoverage_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : IsDominating G (maxCoverage G).1 := by
+  exact Vega.maxCoverage_dominating G
+
+/-- Section `sec:main`: the output of Furones with the extra strategies is the output of a portfolio, so it is a dominating set no larger than the set of each strategy. -/
+theorem furonesAlgWith_portfolio (ex : List ExtraSet) (n : ℕ) (G : SimpleGraph (Fin n)) :
+    IsPortfolioOutput G (furonesListWith ex G) (furonesAlgWith ex n G) := by
+  exact Vega.furonesAlgWith_portfolio ex n G
+
+open scoped Classical in
+/-- Section `sec:main`: if each of the extra strategies takes at most `c (n + n ^ 2) + d` steps, Furones with them takes at most `(95 + s c)(n + n ^ 2) + 3 + s d` steps, for `s` extra strategies. -/
+theorem furonesStepsWith_bound (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    {n : ℕ} (G : SimpleGraph (Fin n)) :
+    furonesStepsWith ex G ≤ (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d) := by
+  exact Vega.furonesStepsWith_bound ex c d hex G
+
+/-- Section `sec:main`: Furones with the extra strategies is polynomial-time, from the model of running time `FuronesRunsWith`. -/
+theorem furonesWith_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (h : FuronesRunsWith ex RunsIn) : PolyOf RunsIn (furonesAlgWith ex) := by
+  exact Vega.furonesWith_polyOf RunsIn ex c d hex h
+
+/-- Theorem `thm:main` for Furones with the extra strategies: if from some number of vertices on its output on the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
+theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
+    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
+    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
+    (ex : List ExtraSet) (c d : ℕ)
+    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
+    (hF : FuronesRunsWith ex RunsIn)
+    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
+      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
+        ((furonesAlgWith ex m H).card : ℝ) ≤ (2 - ε) * D.card) :
+    PEqNP := by
+  exact Vega.thm_main_furones_with RunsIn RunsInVC PEqNP hVC hcl ex c d hex hF hratio
+
 end Vega.Public

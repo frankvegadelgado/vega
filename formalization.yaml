@@ -229,8 +229,33 @@ modules:
     status: formalized_from_hypotheses
     notes: "DominatingSetNPHard, DinurSteurer, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them; BakerSteps (the steps of baker_ptas) is the hypothesis of Vega.MeteredBaker and Vega.Linear."
 
+  - name: Vega.Main
+    path: Vega/Main.lean
+    status: formalized_from_hypotheses
+    notes: "coverGraph, IsCoverGraph, IsVertexCover; cover_isDominating, toCover_isVertexCover, toCover_card, ugCoverHard_of and thm_main are proved; VertexCoverHard (NP-hardness of the vertex cover within 2 - eps, OpenAI 2026, from the Unique Games Conjecture) and CoverClosed (polynomial running time of coverAlg, derived from CoverCompose in Vega.CoverBuild) are hypotheses."
+
+  - name: Vega.CoverBuild
+    path: Vega/CoverBuild.lean
+    status: formalized_from_hypotheses
+    notes: "coverBuild (the construction of the cover graph as a metered program), mem_incLists, coverBuild_adj, coverBuild_steps_le, coverBuild_steps_bound, coverSize_eq, coverSize_le, poly_compose, compose_mono, isPolyBound_linear, monotone_linear, coverClosed_of and thm_main_timed are proved; CoverCompose (the model of running time: coverAlg A takes the steps of the construction plus the steps of A on the cover graph) is the hypothesis."
+
+  - name: Vega.Correct
+    path: Vega/Correct.lean
+    status: formalized
+    notes: "prune_dominating, reverseDelete_dominating, closedDegree_dominating, lowDegreeWitness_dominating and mediumDegreeWitness_dominating are proved (invariants DelInv and CdInv); c0 with the guided family, the swap searches, the cascade and baker are not written as programs."
+
+  - name: Vega.CorrectCover
+    path: Vega/CorrectCover.lean
+    status: formalized
+    notes: "maxCoverage_dominating, from the invariants CovR, CovL and CovBex of the bucket queue."
+
+  - name: Vega.FuronesModel
+    path: Vega/FuronesModel.lean
+    status: formalized_from_hypotheses
+    notes: "furonesAlg (the eight strategies of Vega.Metered* that return a set, each proved dominating in Vega.Correct and Vega.CorrectCover, the smallest returned; ExtraSet and furonesAlgWith add strategies given by a dominating set and a number of steps) and furonesSteps; furonesAlg_portfolio, furonesSteps_le, furonesSteps_bound, furones_polyOf and thm_main_furones are proved; FuronesRuns (a program whose metered steps are at most T n runs in T) is the hypothesis. The strategies c0 with the guided family, baker, the swap searches and the cascade are not in furonesAlg."
+
 unformalized_in_lean:
   - That the Python code of a strategy is the program or the list of operations that Lean defines for it (read from the code and measured by furones/steps.py)
   - The steps of baker_ptas (the cited bound BakerSteps is a hypothesis), and the construction of the auxiliary graph, whose steps are a list of operations
-  - The proofs of the cited results (NP-hardness, Dinur-Steurer, SETH lower bound, the 3^tw and 2-approximation algorithms, the equivalence of tree decompositions and elimination orderings), which are hypotheses in Vega.CitedResults
+  - The proofs of the cited results (NP-hardness, Dinur-Steurer, the NP-hardness of the vertex cover within 2 - eps (OpenAI 2026) and the Unique Games Theorem, SETH lower bound, the 3^tw and 2-approximation algorithms, the equivalence of tree decompositions and elimination orderings), which are hypotheses in Vega.CitedResults
   - Running times as such (only numbers of steps are proved, and expected times from the hypothesis ExpectedLinearTime)
