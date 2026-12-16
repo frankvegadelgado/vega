@@ -274,4 +274,33 @@ theorem dp_calls {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) 
     (hF : IsRooted G X F) : F.calls = 2 * F.verts.card + 1 := by
   exact Vega.dp_calls G X F hF
 
+/-- Theorem `thm:portfolio`, item 3, from the programs: the steps of the whole of Furones are linear in `n + m`. The strategies written as programs enter with the steps of their programs (`reverseDelete`, `closedDegree`, `maxCoverage`, `lowDegreeWitness`, `mediumDegreeWitness`, `ownerWitness`, `spanningForestSteps` on the forest `forestGraph G`, `bipartitePass`, `fourSeeds`, `unionReprune` and the pendant and isolated cascade `cascRun`), `baker_ptas` with the cited bound of Baker, the other passes, the auxiliary graph and the two swap searches as in `Vega.StrategyOps` and `Vega.SwapSteps`. -/
+theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (X : Finset V) (seeds₁ seeds₂ : List (Finset V))
+    (D₁ D₂ : Finset V → Finset V) (D : Finset V) (pos pos₁ pos₂ : V → ℕ)
+    (r₁ r₂ r₃ r₄ : RDMode) [DecidableRel (forestGraph G).Adj] (S : Finset V)
+    (cands : List (Finset V))
+    (bakerSteps : ℕ → ℕ → ℕ) (c nK : ℕ) (hB : BakerSteps bakerSteps c)
+    (hK : nK ≤ Fintype.card V)
+    (o : Oracle V) (f : ℕ) (st st' : Cas V) (b : ℕ)
+    (hq : st.queue.length ≤ st.inq.card)
+    (hb : st.budget ≤ 8 * (Fintype.card V + G.edgeFinset.card))
+    (hr : cascRun G o f st = (st', b))
+    (go₁ go₂ : Fin 4 → ℕ → Bool) (st₁ st₂ : Fin 4 → ℕ → IterState V) (fuel₁ fuel₂ : Fin 4 → ℕ) :
+    (∑ I ∈ guidedFamily X seeds₁, pyChoiceSteps G X I (D₁ I)) +
+      (∑ I ∈ guidedFamily X seeds₂, pyChoiceSteps G X I (D₂ I)) +
+      ((reverseDelete G r₁).2 + (reverseDelete G r₂).2 + (reverseDelete G r₃).2 +
+        (reverseDelete G r₄).2 + (closedDegree G).2 + (maxCoverage G).2 +
+        (lowDegreeWitness G).2 + (mediumDegreeWitness G).2 +
+        (ownerWitness G pos₁ OwnerMode.late).2 + (ownerWitness G pos₂ OwnerMode.early).2 +
+        spanningForestSteps G (forestGraph G) S + (bipartitePass G).2 + (fourSeeds G).2 +
+        (unionReprune G cands).2 + (b + Fintype.card V)) +
+      (opsSteps G (withRecord (bakerOps D) D) + bakerSteps nK 1 +
+        opsSteps G (auxiliaryOps D) + 19 * opsSteps G (recordOps D)) +
+      auxGraphSteps G pos + callWork G go₁ st₁ fuel₁ + callWork G go₂ st₂ fuel₂ ≤
+    (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + cands.length + 8 * c + 1600) *
+      (Fintype.card V + G.edgeFinset.card) := by
+  exact Vega.furones_programs_linear G X seeds₁ seeds₂ D₁ D₂ D pos pos₁ pos₂ r₁ r₂ r₃ r₄ S cands
+    bakerSteps c nK hB hK o f st st' b hq hb hr go₁ go₂ st₁ st₂ fuel₁ fuel₂
+
 end Vega.Public

@@ -53,6 +53,8 @@ The other published results used in the paper are stated in the same way, with t
   decomposition of width `k` is computed in `O(3^k n)` time, and under the Strong Exponential Time
   Hypothesis no algorithm runs in `(3 - ε)^k n^{O(1)}` time for any `ε > 0`
   [Lokshtanov, Marx and Saurabh, SODA 2011, 777--789].
+* `BakerSteps`: the layered algorithm with window `k` on a planar graph of `n` vertices makes at
+  most `c 8^k k n` steps [Baker, J. ACM 41 (1994) 153--180]; with `k = 1` it is linear.
 * `TwoApprox`: for every `d` a `2`-approximation of the minimum dominating set in `O(2^{|X|} n)`
   time, for a set `X` such that the graph without `X` has treewidth at most `d`
   [Koutis, Włodarczyk and Zehavi, arXiv:2309.15645].
@@ -326,5 +328,13 @@ def TwoApprox (RunsIn : ModAlg → (ℕ → ℕ → ℝ) → Prop) : Prop :=
         IsDominating G (A n G X d) ∧
           ∀ D : Finset (Fin n), IsDominating G D → (A n G X d).card ≤ 2 * D.card) ∧
     RunsIn A (fun n s => c * 2 ^ s * n)
+
+/-- Cited: Baker (*Approximation algorithms for NP-complete problems on planar graphs*, J. ACM 41
+(1994) 153--180). The layered algorithm with window `k` on a planar graph of `n` vertices makes at
+most `c 8^k k n` elementary steps, for a constant `c`; `bakerSteps n k` stands for the steps that
+`baker_ptas` makes on such a graph with window `k` (`k = 1` in Furones). It is used in
+`Vega.MeteredBaker`. -/
+def BakerSteps (bakerSteps : ℕ → ℕ → ℕ) (c : ℕ) : Prop :=
+  ∀ n k : ℕ, bakerSteps n k ≤ c * (8 ^ k * k * n)
 
 end Vega

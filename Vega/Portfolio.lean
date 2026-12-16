@@ -21,8 +21,9 @@ without looking inside the other strategies:
   `(s + 4)(4n + 8m)` proved in `Vega.PySteps` for `c0`.
 
 The linear bounds of the other strategies are hypotheses of `portfolio_steps_linear`: they are
-measured on the implementation, which counts the adjacency accesses of each strategy
-(`furones/steps.py`, `car/car_portfolio_steps.py`), and are not proved here.
+measured on the implementation, which counts the reads of the graph made by each strategy
+(`furones/steps.py`, `car/car_portfolio_steps.py`), and are not proved here. `Vega.StrategySteps`
+proves them from the operations that a strategy makes (`portfolio_steps_proved`).
 -/
 
 namespace Vega

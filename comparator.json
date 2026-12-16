@@ -34,7 +34,8 @@
     "Vega.Public.portfolio_exact",
     "Vega.Public.portfolio_steps_linear",
     "Vega.Public.dp_minimum",
-    "Vega.Public.dp_calls"
+    "Vega.Public.dp_calls",
+    "Vega.Public.furones_programs_linear"
   ],
   "definition_names": [],
   "permitted_axioms": [

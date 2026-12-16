@@ -2868,8 +2868,9 @@ without looking inside the other strategies:
   `(s + 4)(4n + 8m)` proved in `Vega.PySteps` for `c0`.
 
 The linear bounds of the other strategies are hypotheses of `portfolio_steps_linear`: they are
-measured on the implementation, which counts the adjacency accesses of each strategy
-(`furones/steps.py`, `car/car_portfolio_steps.py`), and are not proved here.
+measured on the implementation, which counts the reads of the graph made by each strategy
+(`furones/steps.py`, `car/car_portfolio_steps.py`), and are not proved here. `Vega.StrategySteps`
+proves them from the operations that a strategy makes (`portfolio_steps_proved`).
 -/
 
 namespace Vega
@@ -3980,6 +3981,8 @@ The other published results used in the paper are stated in the same way, with t
   decomposition of width `k` is computed in `O(3^k n)` time, and under the Strong Exponential Time
   Hypothesis no algorithm runs in `(3 - ε)^k n^{O(1)}` time for any `ε > 0`
   [Lokshtanov, Marx and Saurabh, SODA 2011, 777--789].
+* `BakerSteps`: the layered algorithm with window `k` on a planar graph of `n` vertices makes at
+  most `c 8^k k n` steps [Baker, J. ACM 41 (1994) 153--180]; with `k = 1` it is linear.
 * `TwoApprox`: for every `d` a `2`-approximation of the minimum dominating set in `O(2^{|X|} n)`
   time, for a set `X` such that the graph without `X` has treewidth at most `d`
   [Koutis, Włodarczyk and Zehavi, arXiv:2309.15645].
@@ -4254,6 +4257,3349 @@ def TwoApprox (RunsIn : ModAlg → (ℕ → ℕ → ℝ) → Prop) : Prop :=
           ∀ D : Finset (Fin n), IsDominating G D → (A n G X d).card ≤ 2 * D.card) ∧
     RunsIn A (fun n s => c * 2 ^ s * n)
 
+/-- Cited: Baker (*Approximation algorithms for NP-complete problems on planar graphs*, J. ACM 41
+(1994) 153--180). The layered algorithm with window `k` on a planar graph of `n` vertices makes at
+most `c 8^k k n` elementary steps, for a constant `c`; `bakerSteps n k` stands for the steps that
+`baker_ptas` makes on such a graph with window `k` (`k = 1` in Furones). It is used in
+`Vega.MeteredBaker`. -/
+def BakerSteps (bakerSteps : ℕ → ℕ → ℕ) (c : ℕ) : Prop :=
+  ∀ n k : ℕ, bakerSteps n k ≤ c * (8 ^ k * k * n)
+
+end Vega
+
+/-!
+# Steps of the strategies of the portfolio, from the operations they make
+
+`Vega.Portfolio` takes a linear bound for each strategy as a hypothesis. This module proves the two
+kinds of bound that the strategies of Furones need, from the structure of their code:
+
+* A strategy that is a list of operations, each of which is a pass over the vertices or a scan of
+  the adjacency lists of a set of vertices (`Op`), takes at most `|ops| (n + 2m)` steps
+  (`opsSteps_le`). The strategies that sweep the vertices by buckets (greedy coverage, witnesses,
+  ownership, reverse delete, the tree dynamic program, the double cover, the completion and the
+  pruning of `union_reprune`, the passes of `seed_and_complete`) are lists of a constant number of
+  such operations: a bucket priority queue with lazy entries pushes a vertex once for the initial
+  gain and once for every decrement of its gain, and the decrements happen while the adjacency list
+  of a newly dominated vertex is scanned, which is one `Op.scan` of the set of dominated vertices.
+* A search that stops by a work counter (the weighted swap search of `furones/weighted_search.py`)
+  starts an iteration only while the counter is at most the limit, so it takes at most the
+  initialization, plus the limit, plus one iteration (`capped_work_le`, `swap_steps_le`); with
+  linear initialization, limit and iteration costs the work is linear.
+
+`portfolio_steps_proved` combines them with the bound `(s + 4)(4n + 8m)` of `c0`: the steps of the
+whole portfolio are at most a constant times `n + m` when every strategy is a list of at most `k i`
+operations or a capped search with iterations of cost at most `d j (n + m)`.
+
+What the module does not prove is that the Python code of a strategy is the list of operations, or
+the loop with the cost, that its hypotheses name. That is read from the code and measured: the
+counter of `furones/steps.py` counts every read of the graph, the work counters returned by
+`union_reprune` and by the swap search count the steps made on the index lists, and
+`car/car_portfolio_steps.py` reports the steps of each strategy.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- An operation of a strategy: a pass over all vertices, or the scan of the adjacency lists of the
+vertices of a set. -/
+inductive Op (V : Type*) where
+  | vertices : Op V
+  | scan (I : Finset V) : Op V
+
+/-- The steps of an operation: `n` for a pass over the vertices; for a scan, one for every vertex of
+the set and one for every adjacency entry read. -/
+def opCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    Op V → ℕ
+  | .vertices => Fintype.card V
+  | .scan I => I.card + scanCost G I
+
+/-- The steps of a strategy that makes the operations of the list `ops`. -/
+def opsSteps {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (ops : List (Op V)) : ℕ :=
+  (ops.map (opCost G)).sum
+
+/-- An operation takes at most `n + 2m` steps. -/
+theorem opCost_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (op : Op V) :
+    opCost G op ≤ Fintype.card V + 2 * G.edgeFinset.card := by
+  cases op with
+  | vertices =>
+    simp only [opCost]
+    omega
+  | scan I =>
+    simp only [opCost]
+    have h1 := scanCost_le G I
+    have h2 : I.card ≤ Fintype.card V := card_le_univ I
+    omega
+
+/-- A strategy that makes `|ops|` operations takes at most `|ops| (n + 2m)` steps. -/
+theorem opsSteps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (ops : List (Op V)) :
+    opsSteps G ops ≤ ops.length * (Fintype.card V + 2 * G.edgeFinset.card) := by
+  induction ops with
+  | nil => simp [opsSteps]
+  | cons op ops ih =>
+    have h := opCost_le G op
+    simp only [opsSteps, List.map_cons, List.sum_cons, List.length_cons] at ih ⊢
+    rw [add_mul, one_mul]
+    omega
+
+/-- A loop that starts an iteration only while the work so far is at most `limit`, and whose
+iterations cost at most `a`, does at most `limit + a` work. -/
+theorem capped_work_le (cost : ℕ → ℕ) (a limit k : ℕ) (hcost : ∀ i, cost i ≤ a)
+    (hstart : ∀ i < k, ∑ j ∈ range i, cost j ≤ limit) :
+    ∑ j ∈ range k, cost j ≤ limit + a := by
+  cases k with
+  | zero => simp
+  | succ k =>
+    rw [sum_range_succ]
+    have h1 := hstart k (Nat.lt_succ_self k)
+    have h2 := hcost k
+    omega
+
+/-- The weighted swap search: an initialization of at most `c N` steps, iterations of at most `a N`
+steps, each started only while the work so far is at most `b N`, where `N = n + m`. Its work is at
+most `(c + b + a) N`. -/
+theorem swap_steps_le (N init b a c k : ℕ) (cost : ℕ → ℕ)
+    (hinit : init ≤ c * N) (hcost : ∀ i, cost i ≤ a * N)
+    (hstart : ∀ i < k, init + ∑ j ∈ range i, cost j ≤ b * N) :
+    init + ∑ j ∈ range k, cost j ≤ (c + b + a) * N := by
+  cases k with
+  | zero =>
+    simp only [sum_range_zero, add_zero, add_mul]
+    omega
+  | succ k =>
+    rw [sum_range_succ]
+    have h1 := hstart k (Nat.lt_succ_self k)
+    have h2 := hcost k
+    simp only [add_mul]
+    omega
+
+/-- A sum of steps, each at most `d j * N`, is at most `(∑ d j) * N`. -/
+theorem sum_steps_le {ι : Type*} (T : Finset ι) (steps d : ι → ℕ) (N : ℕ)
+    (h : ∀ j ∈ T, steps j ≤ d j * N) :
+    ∑ j ∈ T, steps j ≤ (∑ j ∈ T, d j) * N := by
+  calc ∑ j ∈ T, steps j ≤ ∑ j ∈ T, d j * N := sum_le_sum h
+    _ = (∑ j ∈ T, d j) * N := (sum_mul T d N).symm
+
+/-- The steps of the portfolio are linear in `n + m`: `c0` takes at most `(s + 4)(4n + 8m)`
+steps, each strategy `i` of `S` is a list of at most `k i` operations, and each search `j` of `T`
+takes at most `d j (n + m)` steps (`swap_steps_le`). -/
+theorem portfolio_steps_proved {V ι κ : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset ι) (ops : ι → List (Op V)) (k : ι → ℕ)
+    (hk : ∀ i ∈ S, (ops i).length ≤ k i) (T : Finset κ) (work d : κ → ℕ)
+    (hd : ∀ j ∈ T, work j ≤ d j * (Fintype.card V + G.edgeFinset.card))
+    (s c0 : ℕ) (h0 : c0 ≤ (s + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card)) :
+    c0 + ∑ i ∈ S, opsSteps G (ops i) + ∑ j ∈ T, work j ≤
+      (8 * (s + 4) + ∑ i ∈ S, 2 * k i + ∑ j ∈ T, d j) *
+        (Fintype.card V + G.edgeFinset.card) := by
+  have hS : ∀ i ∈ S, opsSteps G (ops i) ≤
+      (2 * k i) * (Fintype.card V + G.edgeFinset.card) := by
+    intro i hi
+    have h1 := opsSteps_le G (ops i)
+    have h2 : (ops i).length * (Fintype.card V + 2 * G.edgeFinset.card) ≤
+        k i * (Fintype.card V + 2 * G.edgeFinset.card) :=
+      Nat.mul_le_mul_right _ (hk i hi)
+    have h3 : k i * (Fintype.card V + 2 * G.edgeFinset.card) ≤
+        k i * (2 * (Fintype.card V + G.edgeFinset.card)) :=
+      Nat.mul_le_mul_left _ (by omega)
+    have h4 : k i * (2 * (Fintype.card V + G.edgeFinset.card)) =
+        (2 * k i) * (Fintype.card V + G.edgeFinset.card) := by ring
+    omega
+  have A : c0 + ∑ i ∈ S, opsSteps G (ops i) ≤
+      (8 * (s + 4) + ∑ i ∈ S, 2 * k i) * (Fintype.card V + G.edgeFinset.card) :=
+    portfolio_steps_linear S (fun i => opsSteps G (ops i)) (fun i => 2 * k i)
+      (Fintype.card V) (G.edgeFinset.card) s c0 h0 hS
+  have B : ∑ j ∈ T, work j ≤ (∑ j ∈ T, d j) * (Fintype.card V + G.edgeFinset.card) :=
+    sum_steps_le T work d _ hd
+  have e : (8 * (s + 4) + ∑ i ∈ S, 2 * k i + ∑ j ∈ T, d j) *
+      (Fintype.card V + G.edgeFinset.card) =
+      (8 * (s + 4) + ∑ i ∈ S, 2 * k i) * (Fintype.card V + G.edgeFinset.card) +
+        (∑ j ∈ T, d j) * (Fintype.card V + G.edgeFinset.card) := add_mul _ _ _
+  rw [e]
+  omega
+
+end Vega
+
+/-!
+# The work of the bounded swap searches
+
+`furones/weighted_search.py` runs a swap search in four segments. Each segment keeps a work counter,
+starts it at the cost of its set-up (`3 (n + m)`), and runs iterations while the counter is at most
+its limit; every iteration adds to the counter the quantities charged in the code. This module
+defines that counter (`searchWork`), the quantities that one iteration charges (`iterCost`, with
+the cost of one flip `flipCost`), and the work of a whole call (`callWork`), and proves that for
+every graph, every sequence of states of the search and every way of stopping early the work is at
+most `310 (n + m)`, for the budget `40 (n + m)` of the pipeline (`swapPart`).
+
+The state of an iteration enters only through the vertices that it flips, the undominated vertex
+that it samples and the set of undominated vertices whose weights it increases, and the proof holds
+for all of them.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- The work counter of a segment after `k` turns of its loop. The loop adds the cost of its
+iteration while the counter is at most the limit and the other tests of the loop (stall, target,
+empty set) hold; `go k = false` stands for the tests that fail, and the definition allows every
+sequence of them. -/
+def searchWork (init limit : ℕ) (cost : ℕ → ℕ) (go : ℕ → Bool) : ℕ → ℕ
+  | 0 => init
+  | k + 1 =>
+    if searchWork init limit cost go k ≤ limit ∧ go k = true then
+      searchWork init limit cost go k + cost k
+    else searchWork init limit cost go k
+
+/-- The counter never exceeds the larger of its start and the limit plus the cost of one
+iteration. -/
+theorem searchWork_le (init limit a : ℕ) (cost : ℕ → ℕ) (go : ℕ → Bool)
+    (hcost : ∀ i, cost i ≤ a) (k : ℕ) :
+    searchWork init limit cost go k ≤ max init (limit + a) := by
+  induction k with
+  | zero => simp [searchWork]
+  | succ k ih =>
+    simp only [searchWork]
+    split_ifs with h
+    · have h1 := hcost k
+      have h2 := h.1
+      omega
+    · exact ih
+
+/-- The data that one iteration of the search reads: the vertex `x` removed from the set, the vertex
+`u` added to it, the undominated vertex `v` that is sampled, and the undominated vertices. -/
+structure IterState (V : Type*) where
+  x : V
+  u : V
+  v : V
+  undom : Finset V
+
+/-- The charge of one flip of the vertex `z`: `len(adj[y]) + 1` for `y` in the closed neighbourhood
+of `z`, then `2 len(adj[z]) + 2`. -/
+def flipCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (z : V) : ℕ :=
+  (∑ y ∈ insert z (G.neighborFinset z), (G.degree y + 1)) + (2 * G.degree z + 2)
+
+theorem sum_degree_succ {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∑ y : V, (G.degree y + 1) = 2 * G.edgeFinset.card + Fintype.card V := by
+  rw [Finset.sum_add_distrib, G.sum_degrees_eq_twice_card_edges]
+  simp
+
+theorem flipCost_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (z : V) :
+    flipCost G z ≤ 2 * G.edgeFinset.card + 3 * Fintype.card V := by
+  have h1 : ∑ y ∈ insert z (G.neighborFinset z), (G.degree y + 1) ≤ ∑ y : V, (G.degree y + 1) :=
+    Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+  have h2 := sum_degree_succ G
+  have h3 := G.degree_lt_card_verts z
+  unfold flipCost
+  omega
+
+/-- The charge of one iteration: the sample (at most `50` vertices), the removal and the addition
+(two flips), the closed neighbourhood of the sampled vertex, the weights of the undominated
+vertices, the pass every `64` iterations, and the recomputation of the scores. -/
+def iterCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : IterState V) : ℕ :=
+  50 + flipCost G st.x + (G.degree st.v + 1) + flipCost G st.u +
+    (∑ y ∈ st.undom, (G.degree y + 1)) + Fintype.card V +
+    3 * (Fintype.card V + G.edgeFinset.card)
+
+/-- An iteration charges at most `62 (n + m)`. -/
+theorem iterCost_le {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : IterState V) :
+    iterCost G st ≤ 62 * (Fintype.card V + G.edgeFinset.card) := by
+  have h1 := flipCost_le G st.x
+  have h2 := flipCost_le G st.u
+  have h3 := G.degree_lt_card_verts st.v
+  have h4 : ∑ y ∈ st.undom, (G.degree y + 1) ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+    calc ∑ y ∈ st.undom, (G.degree y + 1) ≤ ∑ y : V, (G.degree y + 1) :=
+          Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+      _ = 2 * G.edgeFinset.card + Fintype.card V := sum_degree_succ G
+  have h5 : 0 < Fintype.card V := Fintype.card_pos
+  unfold iterCost
+  omega
+
+/-- The start of the work counter of a segment: the set-up of the search. -/
+def swapInit (N : ℕ) : ℕ := 3 * N
+
+/-- The limit of a segment for the budget `40 (n + m)`: a quarter of it. -/
+def swapPart (N : ℕ) : ℕ := 10 * N
+
+/-- The work of one call of `weighted_swap_search`: the passes over the vertices made by the call,
+and for each of the four segments its own passes, its work counter and the passes after it. -/
+def callWork {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (go : Fin 4 → ℕ → Bool) (st : Fin 4 → ℕ → IterState V) (fuel : Fin 4 → ℕ) : ℕ :=
+  2 * Fintype.card V +
+    ∑ i : Fin 4, (2 * Fintype.card V +
+      searchWork (swapInit (Fintype.card V + G.edgeFinset.card))
+        (swapPart (Fintype.card V + G.edgeFinset.card)) (fun k => iterCost G (st i k)) (go i)
+        (fuel i) + 3 * Fintype.card V)
+
+/-- One call of the swap search takes at most `310 (n + m)` steps, whatever the states of its
+iterations and the tests that stop its loops. -/
+theorem callWork_le {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (go : Fin 4 → ℕ → Bool) (st : Fin 4 → ℕ → IterState V)
+    (fuel : Fin 4 → ℕ) :
+    callWork G go st fuel ≤ 310 * (Fintype.card V + G.edgeFinset.card) := by
+  have hseg : ∀ i : Fin 4, 2 * Fintype.card V +
+      searchWork (swapInit (Fintype.card V + G.edgeFinset.card))
+        (swapPart (Fintype.card V + G.edgeFinset.card)) (fun k => iterCost G (st i k)) (go i)
+        (fuel i) + 3 * Fintype.card V ≤
+      5 * Fintype.card V + 72 * (Fintype.card V + G.edgeFinset.card) := by
+    intro i
+    have h := searchWork_le (swapInit (Fintype.card V + G.edgeFinset.card))
+      (swapPart (Fintype.card V + G.edgeFinset.card))
+      (62 * (Fintype.card V + G.edgeFinset.card)) (fun k => iterCost G (st i k)) (go i)
+      (fun k => iterCost_le G (st i k)) (fuel i)
+    have hm : max (swapInit (Fintype.card V + G.edgeFinset.card))
+        (swapPart (Fintype.card V + G.edgeFinset.card) +
+          62 * (Fintype.card V + G.edgeFinset.card)) ≤
+        72 * (Fintype.card V + G.edgeFinset.card) := by
+      unfold swapInit swapPart
+      omega
+    omega
+  have hsum := Finset.sum_le_sum (fun i (_ : i ∈ (Finset.univ : Finset (Fin 4))) => hseg i)
+  have hconst : ∑ _i : Fin 4, (5 * Fintype.card V + 72 * (Fintype.card V + G.edgeFinset.card)) =
+      4 * (5 * Fintype.card V + 72 * (Fintype.card V + G.edgeFinset.card)) := by
+    simp
+  unfold callWork
+  refine le_trans (Nat.add_le_add_left (hsum.trans hconst.le) _) ?_
+  omega
+
+end Vega
+
+/-!
+# The operations of every strategy of Furones
+
+`Vega.StrategySteps` proves that a strategy that is a list of operations, each a pass over the
+vertices or a scan of adjacency lists, takes at most `|ops| (n + 2m)` steps. This module writes the
+list of operations of each strategy of the pipeline of `furones/polynomial.py`, in the order of the
+pipeline, with a comment that names the pass of the code that each operation stands for, and proves
+the bound of each (`*_steps_le`) and of the whole pipeline (`furones_steps_linear`):
+
+| strategy | operations | code |
+|---|---|---|
+| `c0`, `c0_guided` | `(s + 4)(4n + 8m)` | `almost_tree.py`, `Vega.PySteps` |
+| `reverse_delete_*` (4 modes) | 5 | `reverse_delete_dominating_set` |
+| `closed_degree` | 6 | `greedy_closed_degree_dominating_set` |
+| `max_coverage` | 8 | `greedy_max_coverage_dominating_set` |
+| `low_degree_witness` | 9 | `low_degree_witness_dominating_set` |
+| `medium_degree_witness` | 10 | `medium_degree_witness_dominating_set` |
+| `owner_late`, `owner_early` | 11 | `order_ownership_witness_dominating_set` |
+| `spanning_forest_dp` | 14 | `spanning_tree_dominating_set` |
+| `baker_tscc` | 19 | `lifted_tscc_baker_dominating_set` |
+| `bipartite_double_cover` | 3 | `max_cut_bipartite` |
+| `four_seeds` | 53 | `seed_and_complete_dominating_set` |
+| `auxiliary_fixed_layers` | 9 on `G`, 26 on the auxiliary graph | `salvador_planar_bipartite_baker_candidate` |
+| `union_reprune` | 12 | `improve.union_reprune` |
+| `bounded_swap_*` | `callWork`, `Vega.SwapSteps` | `weighted_search.py` |
+
+The candidate of a strategy is validated and pruned by `record` (`recordOps`).
+
+The lists of operations are read from the code: each scan of `Finset.univ` stands for a loop over
+all vertices that reads the closed neighbourhood of each, and each scan of the chosen set `D` for a
+loop over the chosen vertices. The counters of `furones/steps.py` and the work counters of
+`union_reprune` and of the swap search measure the same quantities on the implementation, and
+`car/car_portfolio_steps.py` checks that they do not exceed the bounds of this module. Every
+strategy is linear in the strict sense: `spanning_forest_dp` builds its forest by breadth-first
+search from the vertices of highest degree and uses no union-find structure.
+
+The sizes of the sets of choices of `c0`, the size of the auxiliary graph of
+`auxiliary_fixed_layers` and the work of the swap searches are not assumed: they are computed from
+the definitions `guidedFamily` (`Vega.C0`), `auxNodes`, `auxEdges` (below) and `callWork`
+(`Vega.SwapSteps`), and `furones_steps_linear` quantifies over all graphs and all states.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- A pass that reads the closed neighbourhood of every vertex. -/
+def scanAll (V : Type*) [Fintype V] : Op V := Op.scan Finset.univ
+
+/-- `prune_redundant_vertices_dominating` on the set `D`: the dominator counts, the test of each
+vertex of `D` and the update after a removal are three scans of the closed neighbourhoods of `D`. -/
+def pruneOps {V : Type*} (D : Finset V) : List (Op V) := [Op.scan D, Op.scan D, Op.scan D]
+
+/-- `record` of `polynomial.py`: the test that `D` dominates, its pruning, and the second test. -/
+def recordOps {V : Type*} (D : Finset V) : List (Op V) :=
+  [Op.scan D, Op.vertices] ++ pruneOps D ++ [Op.scan D, Op.vertices]
+
+/-- `reverse_delete_dominating_set`: the list of vertices, the degree buckets, the dominator counts,
+the test of each vertex and the update after a removal. -/
+def reverseDeleteOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, scanAll V, scanAll V, Op.scan D]
+
+/-- `greedy_closed_degree_dominating_set`: the degree buckets, the test of each vertex in the
+sweep, the marking of the chosen vertices, and the pruning. -/
+def closedDegreeOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, scanAll V, Op.scan D] ++ pruneOps D
+
+/-- `greedy_max_coverage_dominating_set`: the gains, the buckets, the set of undominated vertices,
+the closed neighbourhoods of the chosen vertices, one scan of the closed neighbourhood of every
+vertex when it is first dominated (the decrements of the gains), and the pruning. -/
+def maxCoverageOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, Op.vertices, Op.scan D, scanAll V] ++ pruneOps D
+
+/-- `low_degree_witness_dominating_set`: the degrees, the low-degree witnesses, their scores, the
+buckets, the sweep, the marking of the chosen vertices, and the pruning. -/
+def lowDegreeWitnessOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, scanAll V, Op.vertices, scanAll V, Op.scan D] ++ pruneOps D
+
+/-- `medium_degree_witness_dominating_set`: as the low-degree version, with the average degree and
+the maximum score. -/
+def mediumDegreeWitnessOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, scanAll V, Op.vertices, Op.vertices, scanAll V, Op.scan D] ++
+    pruneOps D
+
+/-- `order_ownership_witness_dominating_set`: the positions, the degrees, the owner of each
+witness, the maximum score, the buckets, the sweep, the marking, and the pruning. -/
+def ownerOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, Op.vertices, scanAll V, Op.vertices, Op.vertices, scanAll V,
+    Op.scan D] ++ pruneOps D
+
+/-- `spanning_tree_dominating_set`: the degrees, the buckets of the vertices, the breadth-first
+search of the forest (the closed neighbourhoods and the marks), the vertices of the forest, the
+breadth-first order of the tree dynamic program and its three passes over the vertices, the
+connected components, the subgraph of each component, and `_prune_low_degree_first`. -/
+def spanningForestOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, scanAll V, Op.vertices, scanAll V, Op.vertices, Op.vertices,
+    Op.vertices, scanAll V, scanAll V, Op.vertices, Op.scan D, Op.scan D, Op.scan D]
+
+/-- `lifted_tscc_baker_dominating_set`: the copy of the graph, the isolated vertices, the copy of
+the cascade, four passes of the pendant and isolated cascade, the construction of the Baker graph,
+the breadth-first layers, the separators, the greedy cover of the separators (two passes), the
+minimisation (three passes), the lift, and the pruning. -/
+def bakerOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [scanAll V, Op.vertices, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V,
+    scanAll V, Op.vertices, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V,
+    Op.scan D, Op.scan D, Op.scan D, Op.vertices]
+
+/-- `max_cut_bipartite`: the weights, the breadth-first search of every component, and the
+choice of the cheaper side. -/
+def bipartiteOps {V : Type*} [Fintype V] : List (Op V) := [Op.vertices, scanAll V, Op.vertices]
+
+/-- One seed of `seed_and_complete_dominating_set`: the closed neighbourhood of the seed, the
+choice of the second vertex, four residual passes, the completing sweep, the pruning, and the test
+(thirteen operations, two of them spare). -/
+def seedOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.scan D, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V, scanAll V,
+    scanAll V, Op.scan D, Op.scan D, Op.scan D, Op.scan D]
+
+/-- `seed_and_complete_dominating_set` with `seed_limit = 4`: the degree buckets and four seeds. -/
+def fourSeedsOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices] ++ seedOps D ++ seedOps D ++ seedOps D ++ seedOps D
+
+/-- The part of `salvador_planar_bipartite_baker_candidate` that reads the graph `G`: the copy,
+the degrees, the construction of the auxiliary graph, the decoding, the vertices left undominated,
+and the pruning. -/
+def auxiliaryOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [scanAll V, scanAll V, scanAll V, Op.vertices, scanAll V, Op.vertices] ++ pruneOps D
+
+/-- The neighbours of `u` that remain when `u` is processed by
+`_build_salvador_planar_bipartite_auxiliary`: those that come later in the order `pos` of its loop. -/
+def auxRem {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (pos : V → ℕ) (u : V) : Finset V :=
+  (G.neighborFinset u).filter (fun v => pos u < pos v)
+
+/-- The incidences of the auxiliary graph: each processed edge `{u, v}` makes the incidence nodes
+`x_uv` and `x_vu`. -/
+def auxRemTotal {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (pos : V → ℕ) : ℕ :=
+  ∑ u, (auxRem G pos u).card
+
+/-- The nodes of the auxiliary graph `B`: two for each processed edge. -/
+def auxNodes {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (pos : V → ℕ) : ℕ :=
+  2 * auxRemTotal G pos
+
+/-- The cyclic consistency edges of a vertex with `k` remaining neighbours: `k - 1` between
+consecutive incidences, and one that closes the cycle when `k > 1`. -/
+def consEdges (k : ℕ) : ℕ := if 1 < k then k else 0
+
+/-- The edges of `B`: for each vertex, one forcing edge `{x_uv, x_vu}` for each remaining neighbour
+and its consistency edges. -/
+def auxEdges {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (pos : V → ℕ) : ℕ :=
+  ∑ u, ((auxRem G pos u).card + consEdges (auxRem G pos u).card)
+
+theorem consEdges_le (k : ℕ) : consEdges k ≤ k := by
+  unfold consEdges
+  split_ifs <;> omega
+
+/-- The processed edges are at most the adjacency entries: `∑ |rem u| ≤ ∑ deg u = 2m`. -/
+theorem auxRemTotal_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) : auxRemTotal G pos ≤ 2 * G.edgeFinset.card := by
+  unfold auxRemTotal auxRem
+  rw [← G.sum_degrees_eq_twice_card_edges]
+  refine Finset.sum_le_sum (fun u _ => ?_)
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  exact Finset.card_filter_le _ _
+
+theorem auxEdges_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) : auxEdges G pos ≤ 2 * auxRemTotal G pos := by
+  calc auxEdges G pos ≤ ∑ u, 2 * (auxRem G pos u).card :=
+        Finset.sum_le_sum (fun u _ => by
+          have := consEdges_le (auxRem G pos u).card
+          omega)
+    _ = 2 * auxRemTotal G pos := by
+        unfold auxRemTotal
+        rw [Finset.mul_sum]
+
+/-- The steps of the `26` operations of `salvador_planar_bipartite_baker_candidate` on `B` (its
+connected components, its breadth-first layers, and for each of the three candidates the sweep, the
+repair, three prunings and the test): each reads at most the nodes and the adjacency entries of `B`. -/
+def auxGraphSteps {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) : ℕ :=
+  26 * (auxNodes G pos + 2 * auxEdges G pos)
+
+/-- The graph `B` has at most `4m` nodes and `4m` edges, so its `26` operations take at most `312 m`
+steps, whatever the order in which the vertices are processed. -/
+theorem auxGraphSteps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) : auxGraphSteps G pos ≤ 312 * G.edgeFinset.card := by
+  have h1 := auxRemTotal_le G pos
+  have h2 := auxEdges_le G pos
+  unfold auxGraphSteps auxNodes
+  omega
+
+/-- `improve.union_reprune`: the votes, the completion (the chosen vertices, the buckets, the
+decrements, the sweep) and the pruning (the counts, the buckets, the test and the update). -/
+def unionRepruneOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  [Op.vertices, Op.vertices, Op.vertices, Op.scan D, Op.vertices, scanAll V, Op.scan D,
+    Op.vertices, Op.scan D, Op.vertices, Op.scan D, Op.scan D]
+
+/-- Add the validation and the pruning of `record`. -/
+def withRecord {V : Type*} (ops : List (Op V)) (D : Finset V) : List (Op V) := ops ++ recordOps D
+
+/-- The operations of all the strategies of the pipeline that are lists of operations on `G`
+(`c0`, `c0_guided` and the swap searches are bounded separately), each with its `record`. -/
+def pipelineOps {V : Type*} [Fintype V] (D : Finset V) : List (Op V) :=
+  withRecord (reverseDeleteOps D) D ++ withRecord (reverseDeleteOps D) D ++
+  withRecord (reverseDeleteOps D) D ++ withRecord (reverseDeleteOps D) D ++
+  withRecord (closedDegreeOps D) D ++ withRecord (maxCoverageOps D) D ++
+  withRecord (lowDegreeWitnessOps D) D ++ withRecord (mediumDegreeWitnessOps D) D ++
+  withRecord (ownerOps D) D ++ withRecord (ownerOps D) D ++
+  withRecord (spanningForestOps D) D ++ withRecord (bakerOps D) D ++
+  withRecord bipartiteOps D ++ withRecord (fourSeedsOps D) D ++
+  withRecord (auxiliaryOps D) D ++ withRecord (unionRepruneOps D) D ++
+  recordOps D ++ recordOps D ++ recordOps D ++ recordOps D
+
+theorem opsSteps_le_of_length {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (ops : List (Op V)) (k : ℕ) (h : ops.length ≤ k) :
+    opsSteps G ops ≤ k * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  (opsSteps_le G ops).trans (Nat.mul_le_mul_right _ h)
+
+theorem reverseDeleteOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (reverseDeleteOps D) ≤ 5 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 5 (by simp [reverseDeleteOps])
+
+theorem closedDegreeOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (closedDegreeOps D) ≤ 6 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 6 (by simp [closedDegreeOps, pruneOps])
+
+theorem maxCoverageOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (maxCoverageOps D) ≤ 8 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 8 (by simp [maxCoverageOps, pruneOps])
+
+theorem lowDegreeWitnessOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (lowDegreeWitnessOps D) ≤ 9 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 9 (by simp [lowDegreeWitnessOps, pruneOps])
+
+theorem mediumDegreeWitnessOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (mediumDegreeWitnessOps D) ≤ 10 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 10 (by simp [mediumDegreeWitnessOps, pruneOps])
+
+theorem owner_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (ownerOps D) ≤ 11 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 11 (by simp [ownerOps, pruneOps])
+
+theorem spanningForest_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (spanningForestOps D) ≤ 14 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 14 (by simp [spanningForestOps])
+
+theorem baker_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (bakerOps D) ≤ 19 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 19 (by simp [bakerOps])
+
+theorem bipartite_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    opsSteps G (bipartiteOps (V := V)) ≤ 3 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 3 (by simp [bipartiteOps])
+
+theorem fourSeedsOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (fourSeedsOps D) ≤ 53 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 53 (by simp [fourSeedsOps, seedOps])
+
+theorem auxiliary_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (auxiliaryOps D) ≤ 9 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 9 (by simp [auxiliaryOps, pruneOps])
+
+theorem unionRepruneOps_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (unionRepruneOps D) ≤ 12 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 12 (by simp [unionRepruneOps])
+
+/-- The validation and the pruning of a candidate take at most `8 (n + 2m)` steps. -/
+theorem record_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    opsSteps G (recordOps D) ≤ 8 * (Fintype.card V + 2 * G.edgeFinset.card) :=
+  opsSteps_le_of_length G _ 8 (by simp [recordOps, pruneOps])
+
+theorem recordOps_length {V : Type*} (D : Finset V) : (recordOps D).length = 7 := by
+  simp [recordOps, pruneOps]
+
+theorem withRecord_length {V : Type*} (ops : List (Op V)) (D : Finset V) :
+    (withRecord ops D).length = ops.length + 7 := by
+  simp [withRecord, recordOps_length]
+
+theorem reverseDeleteOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (reverseDeleteOps D).length = 5 := by simp [reverseDeleteOps]
+
+theorem closedDegreeOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (closedDegreeOps D).length = 6 := by simp [closedDegreeOps, pruneOps]
+
+theorem maxCoverageOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (maxCoverageOps D).length = 8 := by simp [maxCoverageOps, pruneOps]
+
+theorem lowDegreeWitnessOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (lowDegreeWitnessOps D).length = 9 := by simp [lowDegreeWitnessOps, pruneOps]
+
+theorem mediumDegreeWitnessOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (mediumDegreeWitnessOps D).length = 10 := by simp [mediumDegreeWitnessOps, pruneOps]
+
+theorem ownerOps_length {V : Type*} [Fintype V] (D : Finset V) : (ownerOps D).length = 11 := by
+  simp [ownerOps, pruneOps]
+
+theorem spanningForestOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (spanningForestOps D).length = 14 := by simp [spanningForestOps]
+
+theorem bakerOps_length {V : Type*} [Fintype V] (D : Finset V) : (bakerOps D).length = 19 := by
+  simp [bakerOps]
+
+theorem bipartiteOps_length {V : Type*} [Fintype V] : (bipartiteOps (V := V)).length = 3 := by
+  simp [bipartiteOps]
+
+theorem seedOps_length {V : Type*} [Fintype V] (D : Finset V) : (seedOps D).length = 13 := by
+  simp [seedOps]
+
+theorem fourSeedsOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (fourSeedsOps D).length = 53 := by
+  simp [fourSeedsOps, seedOps_length]
+
+theorem auxiliaryOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (auxiliaryOps D).length = 9 := by simp [auxiliaryOps, pruneOps]
+
+theorem unionRepruneOps_length {V : Type*} [Fintype V] (D : Finset V) :
+    (unionRepruneOps D).length = 12 := by simp [unionRepruneOps]
+
+/-- The list of operations of the whole pipeline has at most `400` operations (it has `325`). -/
+theorem pipelineOps_length_le {V : Type*} [Fintype V] (D : Finset V) :
+    (pipelineOps D).length ≤ 400 := by
+  have a1 := withRecord_length (reverseDeleteOps D) D
+  have a2 := withRecord_length (closedDegreeOps D) D
+  have a3 := withRecord_length (maxCoverageOps D) D
+  have a4 := withRecord_length (lowDegreeWitnessOps D) D
+  have a5 := withRecord_length (mediumDegreeWitnessOps D) D
+  have a6 := withRecord_length (ownerOps D) D
+  have a7 := withRecord_length (spanningForestOps D) D
+  have a8 := withRecord_length (bakerOps D) D
+  have a9 := withRecord_length (bipartiteOps (V := V)) D
+  have a10 := withRecord_length (fourSeedsOps D) D
+  have a11 := withRecord_length (auxiliaryOps D) D
+  have a12 := withRecord_length (unionRepruneOps D) D
+  have b1 := reverseDeleteOps_length D
+  have b2 := closedDegreeOps_length D
+  have b3 := maxCoverageOps_length D
+  have b4 := lowDegreeWitnessOps_length D
+  have b5 := mediumDegreeWitnessOps_length D
+  have b6 := ownerOps_length D
+  have b7 := spanningForestOps_length D
+  have b8 := bakerOps_length D
+  have b9 := bipartiteOps_length (V := V)
+  have b10 := fourSeedsOps_length D
+  have b11 := auxiliaryOps_length D
+  have b12 := unionRepruneOps_length D
+  have c := recordOps_length D
+  unfold pipelineOps
+  simp only [List.length_append]
+  omega
+
+/-- The steps of the whole of Furones are linear in `n + m`, for every graph, every order of the
+auxiliary construction, every sequence of states of the swap searches and every way of stopping
+their loops. The choices of `c0` and `c0_guided` take at most `(s + 4)(4n + 8m)` steps each
+(`pyChoiceSteps_total`), the strategies that are lists of operations on `G` take at most
+`400 (n + 2m)` (`pipelineOps_length_le`), the work on the auxiliary graph is at most `312 m`
+(`auxGraphSteps_le`), and each of the two swap searches takes at most `310 (n + m)`
+(`callWork_le`). -/
+theorem furones_steps_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (X : Finset V) (seeds₁ seeds₂ : List (Finset V))
+    (D₁ D₂ : Finset V → Finset V) (D : Finset V) (pos : V → ℕ)
+    (go₁ go₂ : Fin 4 → ℕ → Bool) (st₁ st₂ : Fin 4 → ℕ → IterState V) (fuel₁ fuel₂ : Fin 4 → ℕ) :
+    (∑ I ∈ guidedFamily X seeds₁, pyChoiceSteps G X I (D₁ I)) +
+      (∑ I ∈ guidedFamily X seeds₂, pyChoiceSteps G X I (D₂ I)) +
+      opsSteps G (pipelineOps D) + auxGraphSteps G pos +
+      callWork G go₁ st₁ fuel₁ + callWork G go₂ st₂ fuel₂ ≤
+    (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + 2 * 400 + 312 + 2 * 310) *
+      (Fintype.card V + G.edgeFinset.card) := by
+  have hc : ∀ s : ℕ, (s + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card) ≤
+      8 * (s + 4) * (Fintype.card V + G.edgeFinset.card) := by
+    intro s
+    calc (s + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card)
+        ≤ (s + 4) * (8 * (Fintype.card V + G.edgeFinset.card)) :=
+          Nat.mul_le_mul_left _ (by omega)
+      _ = 8 * (s + 4) * (Fintype.card V + G.edgeFinset.card) := by ring
+  have h1 := (pyChoiceSteps_total G X seeds₁ D₁).trans (hc seeds₁.length)
+  have h2 := (pyChoiceSteps_total G X seeds₂ D₂).trans (hc seeds₂.length)
+  have h3 := opsSteps_le_of_length G (pipelineOps D) 400 (pipelineOps_length_le D)
+  have h4 : 400 * (Fintype.card V + 2 * G.edgeFinset.card) ≤
+      2 * 400 * (Fintype.card V + G.edgeFinset.card) := by
+    omega
+  have h5 := auxGraphSteps_le G pos
+  have h6 := callWork_le G go₁ st₁ fuel₁
+  have h7 := callWork_le G go₂ st₂ fuel₂
+  have e : (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + 2 * 400 + 312 + 2 * 310) *
+      (Fintype.card V + G.edgeFinset.card) =
+      8 * (seeds₁.length + 4) * (Fintype.card V + G.edgeFinset.card) +
+      8 * (seeds₂.length + 4) * (Fintype.card V + G.edgeFinset.card) +
+      2 * 400 * (Fintype.card V + G.edgeFinset.card) +
+      312 * (Fintype.card V + G.edgeFinset.card) +
+      2 * (310 * (Fintype.card V + G.edgeFinset.card)) := by ring
+  omega
+
+end Vega
+
+/-!
+# The strategies as metered programs
+
+`Vega.StrategyOps` bounds the steps of each strategy from a list of its operations that was read
+from the Python. This module writes the strategies themselves: each is a Lean function that returns
+its set and the number of steps it takes, with the loops of the Python written as folds over lists
+of vertices, and the bound on its steps is proved from that function.
+
+The meter is the one of `furones/steps.py`: reading the closed neighbourhood of `v` costs
+`deg v + 1`, and a test of membership costs `1`. Where the Python tests with `all(...)`, which stops
+at the first failure, the function charges the whole neighbourhood, which is an upper bound.
+
+Two things are primitives of the model and are not written out: the bucket sort of the vertices by
+degree (its order is specified by a stable sort, and its cost is charged as `4 n`, the cost of the
+buckets of the Python), and the initial table of domination counts (its values are specified, and its
+cost is the cost of the pass that fills it).
+
+Written here: the pruning of `prune_redundant_vertices_dominating`, the four modes of
+`reverse_delete_dominating_set` and `greedy_closed_degree_dominating_set`.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- A loop of the Python: the step function `f` returns the new state and the steps it took. -/
+noncomputable def runLoop {α V : Type*} (f : α → V → α × ℕ) (init : α) (l : List V) : α × ℕ :=
+  l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) (init, 0)
+
+theorem foldl_steps_le {α V : Type*} (f : α → V → α × ℕ) (c : V → ℕ)
+    (hf : ∀ a v, (f a v).2 ≤ c v) :
+    ∀ (l : List V) (p : α × ℕ),
+      (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).2 ≤ p.2 + (l.map c).sum := by
+  intro l
+  induction l with
+  | nil => intro p; simp
+  | cons v l ih =>
+    intro p
+    simp only [List.foldl_cons, List.map_cons, List.sum_cons]
+    refine le_trans (ih _) ?_
+    have h := hf p.1 v
+    show p.2 + (f p.1 v).2 + (l.map c).sum ≤ p.2 + (c v + (l.map c).sum)
+    omega
+
+/-- A loop whose every iteration takes at most `c v` steps takes at most `∑ c v` steps. -/
+theorem runLoop_steps_le {α V : Type*} (f : α → V → α × ℕ) (c : V → ℕ)
+    (hf : ∀ a v, (f a v).2 ≤ c v) (init : α) (l : List V) :
+    (runLoop f init l).2 ≤ (l.map c).sum := by
+  have h := foldl_steps_le f c hf l (init, 0)
+  unfold runLoop
+  simpa using h
+
+/-- The closed neighbourhood of `v`. -/
+noncomputable def cn {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (v : V) : Finset V :=
+  insert v (G.neighborFinset v)
+
+theorem sum_closed_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) :
+    ∑ v ∈ S, (G.degree v + 1) ≤ 2 * G.edgeFinset.card + Fintype.card V :=
+  calc ∑ v ∈ S, (G.degree v + 1) ≤ ∑ v : V, (G.degree v + 1) :=
+        Finset.sum_le_sum_of_subset (Finset.subset_univ S)
+    _ = 2 * G.edgeFinset.card + Fintype.card V := sum_degree_succ G
+
+/-- A list that is a permutation of the vertices visits each vertex once. -/
+theorem perm_sum {V : Type*} [DecidableEq V] [Fintype V] (l : List V)
+    (h : l.Perm (Finset.univ : Finset V).toList) (f : V → ℕ) :
+    (l.map f).sum = ∑ v, f v := by
+  rw [(h.map f).sum_eq]
+  exact Finset.sum_map_toList _ _
+
+/-- One iteration of the deletion loop shared by `prune_redundant_vertices_dominating` and
+`reverse_delete_dominating_set`: if `v` is still selected and every vertex of `N[v]` is dominated at
+least twice, delete `v` and decrement the counts on `N[v]`. The iteration is charged `3 (deg v + 1)`
+(the test of membership, the test of `N[v]` and the update of `N[v]`), or `1` when `v` is not
+selected. -/
+noncomputable def delStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Finset V × (V → ℕ)) (v : V) : (Finset V × (V → ℕ)) × ℕ :=
+  if v ∈ st.1 then
+    if ∀ u ∈ cn G v, 2 ≤ st.2 u then
+      ((st.1.erase v, fun u => if u ∈ cn G v then st.2 u - 1 else st.2 u),
+        3 * (G.degree v + 1))
+    else (st, 3 * (G.degree v + 1))
+  else (st, 1)
+
+theorem delStep_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × (V → ℕ)) (v : V) :
+    (delStep G a v).2 ≤ 3 * (G.degree v + 1) := by
+  unfold delStep
+  split_ifs <;> omega
+
+/-- The number of vertices of `D` in `N[u]`: the table `dom_count` of the Python. -/
+noncomputable def cntOf {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (D : Finset V) (u : V) : ℕ :=
+  ((cn G u).filter (fun x => x ∈ D)).card
+
+/-- The cost of filling the table: the closed neighbourhood of each vertex of `D` is read once. -/
+noncomputable def countCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (D : Finset V) : ℕ :=
+  ∑ v ∈ D, (G.degree v + 1)
+
+/-- `prune_redundant_vertices_dominating`: the set after the deletions, and the steps. -/
+noncomputable def prune {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (D : Finset V) : Finset V × ℕ :=
+  ((runLoop (delStep G) (D, cntOf G D) D.toList).1.1,
+    countCost G D + (runLoop (delStep G) (D, cntOf G D) D.toList).2)
+
+/-- The pruning of a set takes at most `4 (n + 2m)` steps. -/
+theorem prune_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    (prune G D).2 ≤ 4 * (2 * G.edgeFinset.card + Fintype.card V) := by
+  have h1 := runLoop_steps_le (delStep G) (fun v => 3 * (G.degree v + 1)) (delStep_le G)
+    (D, cntOf G D) D.toList
+  have h2 : (D.toList.map (fun v => 3 * (G.degree v + 1))).sum =
+      3 * ∑ v ∈ D, (G.degree v + 1) := by
+    rw [Finset.sum_map_toList, Finset.mul_sum]
+  have h3 := sum_closed_le G D
+  unfold prune countCost
+  dsimp only
+  omega
+
+/-- The four orders of `reverse_delete_dominating_set`. -/
+inductive RDMode where
+  | input
+  | reverseInput
+  | highDegree
+  | lowDegree
+
+/-- The order of each mode: the input order, its reverse, and the stable orders by decreasing and
+by increasing degree (those of the bucket sorts of the Python). -/
+noncomputable def rdOrder {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    RDMode → List V
+  | .input => (Finset.univ : Finset V).toList
+  | .reverseInput => (Finset.univ : Finset V).toList.reverse
+  | .highDegree =>
+    (Finset.univ : Finset V).toList.mergeSort (fun a b => decide (G.degree b ≤ G.degree a))
+  | .lowDegree =>
+    (Finset.univ : Finset V).toList.mergeSort (fun a b => decide (G.degree a ≤ G.degree b))
+
+theorem rdOrder_perm {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) :
+    (rdOrder G mode).Perm (Finset.univ : Finset V).toList := by
+  cases mode
+  · exact List.Perm.refl _
+  · exact List.reverse_perm _
+  · exact List.mergeSort_perm _ _
+  · exact List.mergeSort_perm _ _
+
+/-- The steps before the loop of `reverse_delete_dominating_set`: the order (`4 n`), the table of
+counts (`n`), and its pass over the closed neighbourhoods. -/
+noncomputable def rdSetupCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ℕ :=
+  4 * Fintype.card V + (Fintype.card V + ∑ v : V, (G.degree v + 1))
+
+/-- `reverse_delete_dominating_set`: every vertex is selected and has `|N[u]|` selected vertices in
+its closed neighbourhood; the loop deletes in the order of the mode. -/
+noncomputable def reverseDelete {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) : Finset V × ℕ :=
+  ((runLoop (delStep G) (Finset.univ, fun u => G.degree u + 1) (rdOrder G mode)).1.1,
+    rdSetupCost G +
+      (runLoop (delStep G) (Finset.univ, fun u => G.degree u + 1) (rdOrder G mode)).2)
+
+/-- Every mode of `reverse_delete_dominating_set` takes at most `9 n + 8 m` steps. -/
+theorem reverseDelete_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (mode : RDMode) :
+    (reverseDelete G mode).2 ≤ 9 * Fintype.card V + 8 * G.edgeFinset.card := by
+  have h1 := runLoop_steps_le (delStep G) (fun v => 3 * (G.degree v + 1)) (delStep_le G)
+    (Finset.univ, fun u => G.degree u + 1) (rdOrder G mode)
+  have h2 := perm_sum (rdOrder G mode) (rdOrder_perm G mode) (fun v => 3 * (G.degree v + 1))
+  have h3 : ∑ v : V, 3 * (G.degree v + 1) = 3 * (2 * G.edgeFinset.card + Fintype.card V) := by
+    rw [← Finset.mul_sum, sum_degree_succ]
+  have h4 := sum_degree_succ G
+  unfold reverseDelete rdSetupCost
+  dsimp only
+  omega
+
+/-- The order of `greedy_closed_degree_dominating_set`: decreasing closed degree. -/
+noncomputable def cdOrder {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    List V :=
+  (Finset.univ : Finset V).toList.mergeSort (fun a b => decide (G.degree b ≤ G.degree a))
+
+/-- One iteration of the sweep of `greedy_closed_degree_dominating_set`, with the state (the chosen
+set, the dominated set): once every vertex is dominated the loop has returned (charged `1`);
+otherwise `v` is chosen when `N[v]` has an undominated vertex, and `N[v]` is marked. -/
+noncomputable def cdStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Finset V × Finset V) (v : V) : (Finset V × Finset V) × ℕ :=
+  if st.2.card = Fintype.card V then (st, 1)
+  else if ∀ u ∈ cn G v, u ∈ st.2 then (st, G.degree v + 1)
+  else ((insert v st.1, st.2 ∪ cn G v), 2 * (G.degree v + 1))
+
+theorem cdStep_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (a : Finset V × Finset V) (v : V) :
+    (cdStep G a v).2 ≤ 2 * (G.degree v + 1) := by
+  unfold cdStep
+  split_ifs <;> omega
+
+/-- The sweep of `greedy_closed_degree_dominating_set`. -/
+noncomputable def cdSweep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (Finset V × Finset V) × ℕ :=
+  runLoop (cdStep G) ((∅ : Finset V), (∅ : Finset V)) (cdOrder G)
+
+/-- `greedy_closed_degree_dominating_set`: the buckets (`4 n`), the sweep, and the pruning. -/
+noncomputable def closedDegree {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : Finset V × ℕ :=
+  ((prune G (cdSweep G).1.1).1,
+    4 * Fintype.card V + (cdSweep G).2 + (prune G (cdSweep G).1.1).2)
+
+theorem cdOrder_perm {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : (cdOrder G).Perm (Finset.univ : Finset V).toList :=
+  List.mergeSort_perm _ _
+
+/-- `greedy_closed_degree_dominating_set` takes at most `10 n + 12 m` steps. -/
+theorem closedDegree_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (closedDegree G).2 ≤ 10 * Fintype.card V + 12 * G.edgeFinset.card := by
+  have h1 := runLoop_steps_le (cdStep G) (fun v => 2 * (G.degree v + 1)) (cdStep_le G)
+    ((∅ : Finset V), (∅ : Finset V)) (cdOrder G)
+  have h2 := perm_sum (cdOrder G) (cdOrder_perm G) (fun v => 2 * (G.degree v + 1))
+  have h3 : ∑ v : V, 2 * (G.degree v + 1) = 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+    rw [← Finset.mul_sum, sum_degree_succ]
+  have h4 := prune_steps_le G (cdSweep G).1.1
+  unfold closedDegree
+  dsimp only
+  unfold cdSweep at h4 ⊢
+  omega
+
+end Vega
+
+/-!
+# The score sweeps as metered programs
+
+`low_degree_witness_dominating_set`, `medium_degree_witness_dominating_set` and
+`order_ownership_witness_dominating_set` (both modes) share the shape of
+`greedy_closed_degree_dominating_set` (`Vega.Metered`): a score of every vertex, the vertices in
+buckets of decreasing score (a stable order), the coverage sweep of `cdStep`, and the pruning. Only
+the score and the cost of computing it differ. The meter and the primitives are those of
+`Vega.Metered`; the cost of computing a score is the cost of the loop of the Python that fills it.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- The vertices by decreasing score, ties in input order (the buckets of the Python). -/
+noncomputable def sweepOrder {V : Type*} [DecidableEq V] [Fintype V] (score : V → ℕ) : List V :=
+  (Finset.univ : Finset V).toList.mergeSort (fun a b => decide (score b ≤ score a))
+
+theorem sweepOrder_perm {V : Type*} [DecidableEq V] [Fintype V] (score : V → ℕ) :
+    (sweepOrder score).Perm (Finset.univ : Finset V).toList :=
+  List.mergeSort_perm _ _
+
+/-- The coverage sweep over the order of the scores. -/
+noncomputable def sweepRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (score : V → ℕ) : (Finset V × Finset V) × ℕ :=
+  runLoop (cdStep G) ((∅ : Finset V), (∅ : Finset V)) (sweepOrder score)
+
+/-- The shape of the four strategies: the steps of computing the scores (`setup`), the buckets
+(`4 n`), the sweep, and the pruning. -/
+noncomputable def scoreSweep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (score : V → ℕ) (setup : ℕ) : Finset V × ℕ :=
+  ((prune G (sweepRun G score).1.1).1,
+    setup + 4 * Fintype.card V + (sweepRun G score).2 + (prune G (sweepRun G score).1.1).2)
+
+/-- A score sweep takes at most `setup + 10 n + 12 m` steps, for every score. -/
+theorem scoreSweep_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (score : V → ℕ) (setup : ℕ) :
+    (scoreSweep G score setup).2 ≤ setup + 10 * Fintype.card V + 12 * G.edgeFinset.card := by
+  have h1 := runLoop_steps_le (cdStep G) (fun v => 2 * (G.degree v + 1)) (cdStep_le G)
+    ((∅ : Finset V), (∅ : Finset V)) (sweepOrder score)
+  have h2 := perm_sum (sweepOrder score) (sweepOrder_perm score) (fun v => 2 * (G.degree v + 1))
+  have h3 : ∑ v : V, 2 * (G.degree v + 1) = 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+    rw [← Finset.mul_sum, sum_degree_succ]
+  have h4 := prune_steps_le G (sweepRun G score).1.1
+  unfold scoreSweep
+  dsimp only
+  unfold sweepRun at h4 ⊢
+  omega
+
+/-- The steps of the loop over the witnesses (the vertices of degree at most `thr`): the closed
+neighbourhood of each. -/
+noncomputable def witLoop {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (thr : ℕ) : ℕ :=
+  ∑ w ∈ (Finset.univ : Finset V).filter (fun w => G.degree w ≤ thr), (G.degree w + 1)
+
+theorem witLoop_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (thr : ℕ) :
+    witLoop G thr ≤ 2 * G.edgeFinset.card + Fintype.card V :=
+  sum_closed_le G _
+
+/-- The score of `v` for the witnesses of degree at most `thr`: one if `v` is a witness, plus one
+for each witness among its neighbours. -/
+noncomputable def witScore {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (thr : ℕ) (v : V) : ℕ :=
+  (if G.degree v ≤ thr then 1 else 0) +
+    ((G.neighborFinset v).filter (fun w => G.degree w ≤ thr)).card
+
+/-- `low_degree_witness_dominating_set`: the witnesses have degree at most two. The setup is the
+degrees, the set of witnesses and the table of scores (`3 n`), and the loop over the witnesses. -/
+noncomputable def lowDegreeWitness {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : Finset V × ℕ :=
+  scoreSweep G (witScore G 2) (3 * Fintype.card V + witLoop G 2)
+
+theorem lowDegreeWitness_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (lowDegreeWitness G).2 ≤ 14 * Fintype.card V + 14 * G.edgeFinset.card := by
+  have h1 := scoreSweep_steps_le G (witScore G 2) (3 * Fintype.card V + witLoop G 2)
+  have h2 := witLoop_le G 2
+  unfold lowDegreeWitness
+  omega
+
+/-- The threshold of the medium-degree and ownership strategies: the average degree, at least two. -/
+noncomputable def avgThreshold {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ℕ :=
+  max 2 ((2 * G.edgeFinset.card) / max 1 (Fintype.card V))
+
+/-- `medium_degree_witness_dominating_set`: the setup is the average degree, the degrees, the
+witnesses, the table of scores and its maximum (`6 n`), and the loop over the witnesses; with no
+witness the function returns the empty set after the setup. -/
+noncomputable def mediumDegreeWitness {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : Finset V × ℕ :=
+  if ((Finset.univ : Finset V).filter (fun w => G.degree w ≤ avgThreshold G)).Nonempty then
+    scoreSweep G (witScore G (avgThreshold G)) (6 * Fintype.card V + witLoop G (avgThreshold G))
+  else (∅, 6 * Fintype.card V + witLoop G (avgThreshold G))
+
+theorem mediumDegreeWitness_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (mediumDegreeWitness G).2 ≤ 17 * Fintype.card V + 14 * G.edgeFinset.card := by
+  have h1 := scoreSweep_steps_le G (witScore G (avgThreshold G))
+    (6 * Fintype.card V + witLoop G (avgThreshold G))
+  have h2 := witLoop_le G (avgThreshold G)
+  unfold mediumDegreeWitness
+  split_ifs
+  · omega
+  · dsimp only
+    omega
+
+/-- The two ownership orders of `order_ownership_witness_dominating_set`. -/
+inductive OwnerMode where
+  | late
+  | early
+
+/-- The owner of the witness `w`: among the vertices of `N[w]` of degree above the threshold, the
+one of the latest (or earliest) position; none when there is no such vertex. -/
+noncomputable def ownerOf {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (thr : ℕ) (pos : V → ℕ) : OwnerMode → V → Option V
+  | .late, w =>
+    if h : ((cn G w).filter (fun v => thr < G.degree v)).Nonempty then
+      some (Classical.choose (Finset.exists_max_image _ pos h))
+    else none
+  | .early, w =>
+    if h : ((cn G w).filter (fun v => thr < G.degree v)).Nonempty then
+      some (Classical.choose (Finset.exists_min_image _ pos h))
+    else none
+
+/-- The score of `v`: the number of witnesses that it owns. -/
+noncomputable def ownerScore {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (thr : ℕ) (pos : V → ℕ) (mode : OwnerMode) (v : V) : ℕ :=
+  ((Finset.univ : Finset V).filter
+    (fun w => G.degree w ≤ thr ∧ ownerOf G thr pos mode w = some v)).card
+
+/-- `order_ownership_witness_dominating_set`, for any numbering `pos` of the vertices (the position
+in the input order): the setup is the list of vertices, the positions, the degrees, the threshold,
+the table of scores and its maximum (`6 n`), the test of every vertex (`n`), and the closed
+neighbourhood of each witness. -/
+noncomputable def ownerWitness {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) (mode : OwnerMode) : Finset V × ℕ :=
+  scoreSweep G (ownerScore G (avgThreshold G) pos mode)
+    (7 * Fintype.card V + witLoop G (avgThreshold G))
+
+theorem ownerWitness_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (pos : V → ℕ) (mode : OwnerMode) :
+    (ownerWitness G pos mode).2 ≤ 18 * Fintype.card V + 14 * G.edgeFinset.card := by
+  have h1 := scoreSweep_steps_le G (ownerScore G (avgThreshold G) pos mode)
+    (7 * Fintype.card V + witLoop G (avgThreshold G))
+  have h2 := witLoop_le G (avgThreshold G)
+  unfold ownerWitness
+  omega
+
+end Vega
+
+/-!
+# Breadth-first search as a metered program
+
+`degree_first_spanning_forest` and `max_cut_bipartite` run a breadth-first search from every
+unvisited vertex. This module writes the search of the Python (a queue that grows while it is
+read, the neighbours not yet seen appended in one scan of the adjacency list) and proves that all
+the searches of a traversal take at most `n + 2m + n` steps together.
+
+The proof is by a potential: `unseen G S` is the sum of `deg v + 1` over the vertices not in `S`.
+Reading the adjacency list of `x` costs `deg x + 1`, and marks the neighbours not yet seen, whose
+terms leave the potential and enter the queue; so `steps + unseen + queue` never grows.
+
+The state that the search carries (`β`: the edges of the forest, the sides of a bipartition) is
+updated once for each scanned adjacency entry and has no cost of its own beyond that scan.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- The sum of `deg v + 1` over the vertices that are not in `S`. -/
+noncomputable def unseen {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (S : Finset V) : ℕ :=
+  ∑ y : V, if y ∈ S then 0 else G.degree y + 1
+
+theorem unseen_union {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S nw : Finset V) (h : ∀ y ∈ nw, y ∉ S) :
+    unseen G (S ∪ nw) + ∑ y ∈ nw, (G.degree y + 1) = unseen G S := by
+  have h1 : ∑ y ∈ nw, (G.degree y + 1) = ∑ y : V, if y ∈ nw then G.degree y + 1 else 0 := by
+    rw [← Finset.sum_filter]
+    congr 1
+    ext y
+    simp
+  rw [h1]
+  unfold unseen
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl (fun y _ => ?_)
+  by_cases hy : y ∈ nw
+  · have hs := h y hy
+    simp [hy, hs]
+  · by_cases hs : y ∈ S <;> simp [hy, hs]
+
+theorem unseen_insert {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (S : Finset V) (r : V) (hr : r ∉ S) :
+    unseen G (insert r S) + (G.degree r + 1) = unseen G S := by
+  have h := unseen_union G S {r} (by
+    intro y hy
+    rw [Finset.mem_singleton] at hy
+    rw [hy]
+    exact hr)
+  rw [Finset.sum_singleton] at h
+  have e : insert r S = S ∪ {r} := by
+    ext y
+    simp
+  rw [e]
+  exact h
+
+theorem unseen_empty {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    unseen G (∅ : Finset V) = 2 * G.edgeFinset.card + Fintype.card V := by
+  unfold unseen
+  simpa using sum_degree_succ G
+
+/-- The vertices that one scan of the adjacency list of `x` adds to the queue: the neighbours that
+are not yet seen. -/
+noncomputable def bfsNew {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seen : Finset V) (x : V) : Finset V :=
+  (G.neighborFinset x).filter (fun y => y ∉ seen)
+
+/-- The state after the scan of `x`: the neighbours are marked and queued, and the state `b` is
+updated for each adjacency entry (`new` tells whether the neighbour was unseen). -/
+noncomputable def bfsNext {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (edge : β → V → V → Bool → β) (seen : Finset V) (x : V) (q : List V) (b : β) :
+    Finset V × List V × β :=
+  (seen ∪ bfsNew G seen x, q ++ (bfsNew G seen x).toList,
+    (G.neighborFinset x).toList.foldl (fun b y => edge b x y (decide (y ∉ seen))) b)
+
+/-- The loop `for x in queue` of the Python, run for at most `k` pops: a pop reads the adjacency
+list of `x` (`deg x + 1` steps). -/
+noncomputable def bfsRun {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (edge : β → V → V → Bool → β) : ℕ → Finset V × List V × β → (Finset V × List V × β) × ℕ
+  | 0, s => (s, 0)
+  | _ + 1, (seen, [], b) => ((seen, [], b), 0)
+  | k + 1, (seen, x :: q, b) =>
+    ((bfsRun G edge k (bfsNext G edge seen x q b)).1,
+      (bfsRun G edge k (bfsNext G edge seen x q b)).2 + (G.degree x + 1))
+
+theorem bfsNext_potential {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (edge : β → V → V → Bool → β) (seen : Finset V) (x : V) (q : List V)
+    (b : β) :
+    unseen G (bfsNext G edge seen x q b).1 +
+        ((bfsNext G edge seen x q b).2.1.map (fun v => G.degree v + 1)).sum =
+      unseen G seen + (q.map (fun v => G.degree v + 1)).sum := by
+  have h := unseen_union G seen (bfsNew G seen x) (fun y hy => (Finset.mem_filter.1 hy).2)
+  unfold bfsNext
+  dsimp only
+  rw [List.map_append, List.sum_append, Finset.sum_map_toList]
+  omega
+
+/-- Along the loop, `steps + unseen + queue` does not grow. -/
+theorem bfsRun_steps_le {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (edge : β → V → V → Bool → β) :
+    ∀ (k : ℕ) (s : Finset V × List V × β),
+      (bfsRun G edge k s).2 + unseen G (bfsRun G edge k s).1.1 ≤
+        unseen G s.1 + (s.2.1.map (fun v => G.degree v + 1)).sum := by
+  intro k
+  induction k with
+  | zero => intro s; simp [bfsRun]
+  | succ k ih =>
+    rintro ⟨seen, q, b⟩
+    cases q with
+    | nil => simp [bfsRun]
+    | cons x q =>
+      have h1 := ih (bfsNext G edge seen x q b)
+      have h2 := bfsNext_potential G edge seen x q b
+      simp only [bfsRun, List.map_cons, List.sum_cons]
+      omega
+
+/-- The search from `root` (marked first), for at most `n` pops, as every vertex is queued once. -/
+noncomputable def bfsFrom {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (edge : β → V → V → Bool → β) (st : Finset V × β) (root : V) :
+    (Finset V × List V × β) × ℕ :=
+  bfsRun G edge (Fintype.card V) (insert root st.1, [root], st.2)
+
+/-- One iteration of the loop over the roots: a root already seen costs `1`; otherwise a search
+runs from it. -/
+noncomputable def bfsStep {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (edge : β → V → V → Bool → β) (st : Finset V × β) (root : V) : (Finset V × β) × ℕ :=
+  if root ∈ st.1 then (st, 1)
+  else (((bfsFrom G edge st root).1.1, (bfsFrom G edge st root).1.2.2),
+    (bfsFrom G edge st root).2 + 1)
+
+theorem bfsStep_potential {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (edge : β → V → V → Bool → β) (st : Finset V × β) (root : V) :
+    (bfsStep G edge st root).2 + unseen G (bfsStep G edge st root).1.1 ≤ unseen G st.1 + 1 := by
+  unfold bfsStep
+  split_ifs with h
+  · dsimp only
+    omega
+  · have h1 := bfsRun_steps_le G edge (Fintype.card V) (insert root st.1, [root], st.2)
+    have h2 := unseen_insert G st.1 root h
+    have h3 : (([root] : List V).map (fun v => G.degree v + 1)).sum = G.degree root + 1 := by
+      simp
+    unfold bfsFrom
+    dsimp only at h1 ⊢
+    omega
+
+/-- A loop whose iterations keep `steps + φ ≤ φ + 1` takes at most `φ + length` steps. -/
+theorem foldl_potential_le {α V : Type*} (f : α → V → α × ℕ) (φ : α → ℕ)
+    (hf : ∀ a v, (f a v).2 + φ (f a v).1 ≤ φ a + 1) :
+    ∀ (l : List V) (p : α × ℕ),
+      (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).2 +
+          φ (l.foldl (fun q v => ((f q.1 v).1, q.2 + (f q.1 v).2)) p).1 ≤
+        p.2 + φ p.1 + l.length := by
+  intro l
+  induction l with
+  | nil => intro p; simp
+  | cons v l ih =>
+    intro p
+    simp only [List.foldl_cons, List.length_cons]
+    refine le_trans (ih _) ?_
+    have h := hf p.1 v
+    show p.2 + (f p.1 v).2 + φ (f p.1 v).1 + l.length ≤ p.2 + φ p.1 + (l.length + 1)
+    omega
+
+/-- The traversal: a search from every root of `roots` not yet seen. -/
+noncomputable def bfsAll {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (edge : β → V → V → Bool → β) (b0 : β) (roots : List V) : (Finset V × β) × ℕ :=
+  runLoop (bfsStep G edge) ((∅ : Finset V), b0) roots
+
+/-- All the searches of a traversal take at most `2m + 2n` steps together, whatever the state that
+they carry and the roots (at most `n` of them). -/
+theorem bfsAll_steps_le {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (edge : β → V → V → Bool → β) (b0 : β) (roots : List V)
+    (hr : roots.length ≤ Fintype.card V) :
+    (bfsAll G edge b0 roots).2 ≤ 2 * G.edgeFinset.card + 2 * Fintype.card V := by
+  have h := foldl_potential_le (bfsStep G edge) (fun st => unseen G st.1)
+    (fun a v => bfsStep_potential G edge a v) roots (((∅ : Finset V), b0), 0)
+  have h0 := unseen_empty G
+  unfold bfsAll runLoop
+  dsimp only at h
+  omega
+
+/-- `degree_first_spanning_forest`: the edges of the forest. The roots are taken by decreasing degree
+(`sweepOrder`, the buckets of the Python); the setup is the degrees, the buckets and the nodes of the
+forest (`6 n`). -/
+noncomputable def degreeFirstForest {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : Finset (Sym2 V) × ℕ :=
+  ((bfsAll G (fun (t : Finset (Sym2 V)) x y new => if new then insert s(x, y) t else t)
+      (∅ : Finset (Sym2 V)) (sweepOrder (fun v => G.degree v))).1.2,
+    6 * Fintype.card V +
+      (bfsAll G (fun (t : Finset (Sym2 V)) x y new => if new then insert s(x, y) t else t)
+        (∅ : Finset (Sym2 V)) (sweepOrder (fun v => G.degree v))).2)
+
+theorem sweepOrder_length {V : Type*} [DecidableEq V] [Fintype V] (score : V → ℕ) :
+    (sweepOrder score).length = Fintype.card V := by
+  rw [(sweepOrder_perm score).length_eq, Finset.length_toList, Finset.card_univ]
+
+/-- The forest takes at most `8 n + 2 m` steps. -/
+theorem degreeFirstForest_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (degreeFirstForest G).2 ≤ 8 * Fintype.card V + 2 * G.edgeFinset.card := by
+  have h := bfsAll_steps_le G
+    (fun (t : Finset (Sym2 V)) x y new => if new then insert s(x, y) t else t)
+    (∅ : Finset (Sym2 V)) (sweepOrder (fun v => G.degree v)) (le_of_eq (sweepOrder_length (fun v => G.degree v)))
+  unfold degreeFirstForest
+  dsimp only
+  omega
+
+/-- The side of the bipartition and the flag of a conflict, updated at each adjacency entry of the
+search of `max_cut_bipartite`: an unseen neighbour takes the other side; a seen neighbour on the
+same side is a conflict. (The Python keeps the flag per component; the steps are the same.) -/
+noncomputable def sideEdge {V : Type*} [DecidableEq V] :
+    (V → Bool) × Bool → V → V → Bool → (V → Bool) × Bool :=
+  fun b x y new =>
+    if new then (Function.update b.1 y (!b.1 x), b.2) else (b.1, b.2 || decide (b.1 y = b.1 x))
+
+/-- `max_cut_bipartite`: the search from every vertex in input order, then the selection of the
+cheaper side of each component. The selection reads each vertex of each part at most three times
+(the sums of the two parts, the minimum, the update of the chosen set): it is charged `3 n`, with
+the weights (`n`) and the sets `seen` and `chosen` (`n`), and its output is not written out here. -/
+noncomputable def bipartitePass {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ((V → Bool) × Bool) × ℕ :=
+  ((bfsAll G (sideEdge (V := V)) ((fun _ => false), false) (Finset.univ : Finset V).toList).1.2,
+    5 * Fintype.card V +
+      (bfsAll G (sideEdge (V := V)) ((fun _ => false), false) (Finset.univ : Finset V).toList).2)
+
+/-- The bipartite pass takes at most `7 n + 2 m` steps. -/
+theorem bipartitePass_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (bipartitePass G).2 ≤ 7 * Fintype.card V + 2 * G.edgeFinset.card := by
+  have h := bfsAll_steps_le G (sideEdge (V := V)) ((fun _ => false), false)
+    (Finset.univ : Finset V).toList (by simp)
+  unfold bipartitePass
+  dsimp only
+  omega
+
+end Vega
+
+/-!
+# The steps of `baker_tscc`
+
+`lifted_tscc_baker_dominating_set` copies the graph, removes the isolated vertices, reduces it to
+the kernel with the pendant and isolated rules, runs `baker_ptas` on the kernel with window `k = 1`
+(`BAKER_EPSILON = 1`), lifts the solution and prunes it. The steps of `baker_ptas` are taken from
+the cited bound of Baker (`BakerSteps`, `Vega.CitedResults`); the other passes are the operations of
+`bakerOps` (`Vega.StrategyOps`), which also count, in the list, the passes of the construction of
+the Baker graph, so the sum is an upper bound.
+-/
+
+namespace Vega
+
+/-- The steps of `baker_tscc` with its validation: the list of operations of the strategy and of
+`record`, and `baker_ptas` on a kernel of at most `n` vertices with window `1`, by the cited bound
+of Baker. -/
+theorem bakerStrategy_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) (bakerSteps : ℕ → ℕ → ℕ) (c nK : ℕ)
+    (hB : BakerSteps bakerSteps c) (hK : nK ≤ Fintype.card V) :
+    opsSteps G (withRecord (bakerOps D) D) + bakerSteps nK 1 ≤
+      26 * (Fintype.card V + 2 * G.edgeFinset.card) + c * (8 ^ 1 * 1 * Fintype.card V) := by
+  have h1 := opsSteps_le_of_length G (withRecord (bakerOps D) D) 26
+    (by rw [withRecord_length, bakerOps_length])
+  have h2 := hB nK 1
+  have h3 : c * (8 ^ 1 * 1 * nK) ≤ c * (8 ^ 1 * 1 * Fintype.card V) :=
+    Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hK)
+  exact Nat.add_le_add h1 (h2.trans h3)
+
+end Vega
+
+/-!
+# `spanning_forest_dp` as a metered program
+
+`spanning_tree_dominating_set` builds the forest `T` (`degree_first_spanning_forest`, written in
+`Vega.MeteredBfs`), solves the minimum dominating set of `T` by a dynamic program, finds the
+connected components of `G`, and prunes the solution in each component, dropping low-degree vertices
+first.
+
+The dynamic program (`tree_minimum_dominating_set`) is a breadth-first search of `T`, then loops over
+the vertices of the search order, each reading the children of the vertex once (so `n - 1` entries in
+all): the search is written (`bfsAll`), and the loops are charged `6 n` in all (the table of
+children, its filling, the pass that computes the three states of each vertex, and the pass that
+reconstructs the set, each reading every vertex and every child once). The forest is a parameter
+`T ≤ G` (a graph on the same vertices whose edges are edges of `G`), and so is the set `S` that the
+dynamic program returns: the bound holds for all of them.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- `tree_minimum_dominating_set` on the forest `T`: a breadth-first search from every vertex, and
+`6 n` for the loops over the order. -/
+noncomputable def treeDpSteps {V : Type*} [DecidableEq V] [Fintype V] (T : SimpleGraph V)
+    [DecidableRel T.Adj] : ℕ :=
+  (bfsAll T (fun (_ : Unit) _ _ _ => ()) () (Finset.univ : Finset V).toList).2 +
+    6 * Fintype.card V
+
+/-- The dynamic program on a forest `T` whose edges are edges of `G` takes at most `8 n + 2 m`
+steps. -/
+theorem treeDpSteps_le {V : Type*} [DecidableEq V] [Fintype V] (G T : SimpleGraph V)
+    [DecidableRel G.Adj] [DecidableRel T.Adj] (hT : T ≤ G) :
+    treeDpSteps T ≤ 8 * Fintype.card V + 2 * G.edgeFinset.card := by
+  have h := bfsAll_steps_le T (fun (_ : Unit) _ _ _ => ()) ()
+    (Finset.univ : Finset V).toList (by simp)
+  have h2 : T.edgeFinset.card ≤ G.edgeFinset.card :=
+    Finset.card_le_card (SimpleGraph.edgeFinset_mono hT)
+  unfold treeDpSteps
+  omega
+
+/-- The order of the pruning of `_prune_low_degree_first`: the chosen vertices by increasing degree. -/
+noncomputable def lowOrder {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (D : Finset V) : List V :=
+  D.toList.mergeSort (fun a b => decide (G.degree a ≤ G.degree b))
+
+theorem lowOrder_sum {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) (f : V → ℕ) :
+    ((lowOrder G D).map f).sum = ∑ v ∈ D, f v := by
+  have h := (List.mergeSort_perm D.toList (fun a b => decide (G.degree a ≤ G.degree b))).map f
+  unfold lowOrder
+  rw [h.sum_eq]
+  exact Finset.sum_map_toList _ _
+
+/-- `_prune_low_degree_first`: the pruning loop in the order of increasing degree. The buckets (up to
+the maximum degree of `D`, at most `n`) and their filling (`|D| ≤ n`) are charged `2 n`. -/
+noncomputable def pruneLow {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (D : Finset V) : Finset V × ℕ :=
+  ((runLoop (delStep G) (D, cntOf G D) (lowOrder G D)).1.1,
+    countCost G D + 2 * Fintype.card V +
+      (runLoop (delStep G) (D, cntOf G D) (lowOrder G D)).2)
+
+/-- The pruning takes at most `8 m + 6 n` steps. -/
+theorem pruneLow_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) :
+    (pruneLow G D).2 ≤ 8 * G.edgeFinset.card + 6 * Fintype.card V := by
+  have h1 := runLoop_steps_le (delStep G) (fun v => 3 * (G.degree v + 1)) (delStep_le G)
+    (D, cntOf G D) (lowOrder G D)
+  have h2 := lowOrder_sum G D (fun v => 3 * (G.degree v + 1))
+  have h3 : ∑ v ∈ D, 3 * (G.degree v + 1) = 3 * ∑ v ∈ D, (G.degree v + 1) := by
+    rw [Finset.mul_sum]
+  have h4 := sum_closed_le G D
+  unfold pruneLow countCost
+  dsimp only
+  omega
+
+/-- The steps of `spanning_tree_dominating_set`: the forest, the dynamic program on it, the
+components of `G` (a traversal), the intersection of the solution with each component and the
+subgraph of the component (`3 n`), and the pruning. -/
+noncomputable def spanningForestSteps {V : Type*} [DecidableEq V] [Fintype V] (G T : SimpleGraph V)
+    [DecidableRel G.Adj] [DecidableRel T.Adj] (S : Finset V) : ℕ :=
+  (degreeFirstForest G).2 + treeDpSteps T +
+    (bfsAll G (fun (_ : Unit) _ _ _ => ()) () (Finset.univ : Finset V).toList).2 +
+    3 * Fintype.card V + (pruneLow G S).2
+
+/-- `spanning_forest_dp` takes at most `27 n + 14 m` steps, whatever the forest `T ≤ G` and the set
+`S` returned by the dynamic program. -/
+theorem spanningForestSteps_le {V : Type*} [DecidableEq V] [Fintype V] (G T : SimpleGraph V)
+    [DecidableRel G.Adj] [DecidableRel T.Adj] (hT : T ≤ G) (S : Finset V) :
+    spanningForestSteps G T S ≤ 27 * Fintype.card V + 14 * G.edgeFinset.card := by
+  have h1 := degreeFirstForest_steps_le G
+  have h2 := treeDpSteps_le G T hT
+  have h3 := bfsAll_steps_le G (fun (_ : Unit) _ _ _ => ()) ()
+    (Finset.univ : Finset V).toList (by simp)
+  have h4 := pruneLow_steps_le G S
+  unfold spanningForestSteps
+  omega
+
+/-- The edges of `degree_first_spanning_forest` are edges of `G`: a property of the state that the
+search carries, kept by every update made for an adjacent pair, holds at the end of the traversal. -/
+theorem foldl_inv {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (P : β → Prop) (edge : β → V → V → Bool → β)
+    (hedge : ∀ b x y new, G.Adj x y → P b → P (edge b x y new)) (x : V) (seen : Finset V) :
+    ∀ (l : List V), (∀ y ∈ l, G.Adj x y) → ∀ b, P b →
+      P (l.foldl (fun b y => edge b x y (decide (y ∉ seen))) b) := by
+  intro l
+  induction l with
+  | nil => intro _ b hb; exact hb
+  | cons y l ih =>
+    intro hl b hb
+    simp only [List.foldl_cons]
+    exact ih (fun z hz => hl z (by simp [hz])) _
+      (hedge b x y _ (hl y (by simp)) hb)
+
+theorem bfsNext_inv {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (P : β → Prop) (edge : β → V → V → Bool → β)
+    (hedge : ∀ b x y new, G.Adj x y → P b → P (edge b x y new)) (seen : Finset V) (x : V)
+    (q : List V) (b : β) (hb : P b) : P (bfsNext G edge seen x q b).2.2 := by
+  unfold bfsNext
+  dsimp only
+  exact foldl_inv G P edge hedge x seen _ (fun y hy => by
+    have h := Finset.mem_toList.1 hy
+    simpa using h) b hb
+
+theorem bfsRun_inv {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (P : β → Prop) (edge : β → V → V → Bool → β)
+    (hedge : ∀ b x y new, G.Adj x y → P b → P (edge b x y new)) :
+    ∀ (k : ℕ) (s : Finset V × List V × β), P s.2.2 → P (bfsRun G edge k s).1.2.2 := by
+  intro k
+  induction k with
+  | zero => intro s hs; simpa [bfsRun] using hs
+  | succ k ih =>
+    rintro ⟨seen, q, b⟩ hs
+    cases q with
+    | nil => simpa [bfsRun] using hs
+    | cons x q =>
+      simp only [bfsRun]
+      exact ih _ (bfsNext_inv G P edge hedge seen x q b hs)
+
+theorem bfsStep_inv {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (P : β → Prop) (edge : β → V → V → Bool → β)
+    (hedge : ∀ b x y new, G.Adj x y → P b → P (edge b x y new)) (st : Finset V × β) (root : V)
+    (h : P st.2) : P (bfsStep G edge st root).1.2 := by
+  unfold bfsStep
+  split_ifs with hr
+  · exact h
+  · exact bfsRun_inv G P edge hedge (Fintype.card V) (insert root st.1, [root], st.2) h
+
+theorem bfsAll_inv {V β : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (P : β → Prop) (edge : β → V → V → Bool → β)
+    (hedge : ∀ b x y new, G.Adj x y → P b → P (edge b x y new)) (b0 : β) (hb0 : P b0)
+    (roots : List V) : P (bfsAll G edge b0 roots).1.2 := by
+  have key : ∀ (l : List V) (p : (Finset V × β) × ℕ), P p.1.2 →
+      P (l.foldl (fun q v => ((bfsStep G edge q.1 v).1, q.2 + (bfsStep G edge q.1 v).2)) p).1.2 := by
+    intro l
+    induction l with
+    | nil => intro p hp; exact hp
+    | cons v l ih =>
+      intro p hp
+      simp only [List.foldl_cons]
+      exact ih _ (bfsStep_inv G P edge hedge p.1 v hp)
+  unfold bfsAll runLoop
+  exact key roots _ hb0
+
+/-- Every edge of the forest of `degree_first_spanning_forest` is an edge of `G`. -/
+theorem degreeFirstForest_edges {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ∀ e ∈ (degreeFirstForest G).1, e ∈ G.edgeSet := by
+  have h := bfsAll_inv G (fun t : Finset (Sym2 V) => ∀ e ∈ t, e ∈ G.edgeSet)
+    (fun (t : Finset (Sym2 V)) x y new => if new then insert s(x, y) t else t)
+    (by
+      intro b x y new hxy hb e he
+      split_ifs at he with hn
+      · rcases Finset.mem_insert.1 he with rfl | he'
+        · simpa using hxy
+        · exact hb e he'
+      · exact hb e he)
+    (∅ : Finset (Sym2 V)) (by intro e he; simp at he)
+    (sweepOrder (fun v => G.degree v))
+  exact h
+
+/-- The forest of `degree_first_spanning_forest` as a graph on `V`. -/
+noncomputable def forestGraph {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : SimpleGraph V :=
+  SimpleGraph.fromEdgeSet {e | e ∈ (degreeFirstForest G).1}
+
+/-- The forest is a subgraph of `G`. -/
+theorem forestGraph_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : forestGraph G ≤ G := by
+  intro a b hab
+  unfold forestGraph at hab
+  rw [SimpleGraph.fromEdgeSet_adj] at hab
+  have h := degreeFirstForest_edges G _ (show s(a, b) ∈ (degreeFirstForest G).1 from hab.1)
+  simpa using h
+
+/-- `spanning_forest_dp` on the forest that `degree_first_spanning_forest` builds takes at most
+`27 n + 14 m` steps, whatever the set `S` returned by the dynamic program. -/
+theorem spanningForest_forest_steps_le {V : Type*} [DecidableEq V] [Fintype V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] [DecidableRel (forestGraph G).Adj] (S : Finset V) :
+    spanningForestSteps G (forestGraph G) S ≤ 27 * Fintype.card V + 14 * G.edgeFinset.card :=
+  spanningForestSteps_le G (forestGraph G) (forestGraph_le G) S
+
+end Vega
+
+/-!
+# `four_seeds` as a metered program
+
+`seed_and_complete_dominating_set` with `seed_limit = 4` takes the four vertices of largest closed
+degree as seeds. For each seed it marks `N[seed]`, makes one pass over the vertices to find the one
+of largest gain (the number of undominated vertices of its closed neighbourhood), adds it, makes up
+to four more such passes, completes with the sweep of `cdStep` if the set does not yet dominate,
+prunes, and tests the result; it returns at once for a set of at most two vertices, and otherwise
+the smallest set.
+
+A pass over the vertices reads the closed neighbourhood of each: it is charged `2 (deg v + 1)`
+(the neighbourhood, and the test of membership). The residual passes of the Python stop at the first
+pass that adds nothing; here the later passes are run and add nothing, which only adds steps. The
+test `nx.is_dominating_set` is charged `4 n + 2 m`.
+-/
+
+namespace Vega
+
+open Finset
+
+/-- One iteration of a pass: the vertex of largest gain among those not in `D`, with its gain. -/
+noncomputable def bestStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (dom D : Finset V) (st : ℕ × Option V) (v : V) : (ℕ × Option V) × ℕ :=
+  (if v ∈ D then st
+   else if st.2 = none ∨ st.1 < ((cn G v).filter (fun u => u ∉ dom)).card then
+     (((cn G v).filter (fun u => u ∉ dom)).card, some v)
+   else st,
+   2 * (G.degree v + 1))
+
+theorem bestStep_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (dom D : Finset V) (a : ℕ × Option V) (v : V) :
+    (bestStep G dom D a v).2 ≤ 2 * (G.degree v + 1) := by
+  unfold bestStep
+  exact Nat.le_refl _
+
+/-- A pass over the vertices. -/
+noncomputable def bestPass {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (dom D : Finset V) : (ℕ × Option V) × ℕ :=
+  runLoop (bestStep G dom D) (0, none) (Finset.univ : Finset V).toList
+
+/-- A pass takes at most `2 (2 m + n)` steps. -/
+theorem bestPass_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (dom D : Finset V) :
+    (bestPass G dom D).2 ≤ 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+  have h1 := runLoop_steps_le (bestStep G dom D) (fun v => 2 * (G.degree v + 1))
+    (bestStep_le G dom D) (0, none) (Finset.univ : Finset V).toList
+  have h2 := perm_sum (Finset.univ : Finset V).toList (List.Perm.refl _)
+    (fun v => 2 * (G.degree v + 1))
+  have h3 : ∑ v : V, 2 * (G.degree v + 1) = 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+    rw [← Finset.mul_sum, sum_degree_succ]
+  unfold bestPass
+  omega
+
+/-- The cost of marking the closed neighbourhood of the vertex found by a pass (none: nothing). -/
+noncomputable def markCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Option V) : ℕ :=
+  o.elim 0 (fun b => G.degree b + 1)
+
+theorem markCost_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (o : Option V) : markCost G o ≤ Fintype.card V := by
+  cases o with
+  | none => simp [markCost]
+  | some b =>
+    have h := G.degree_lt_card_verts b
+    show G.degree b + 1 ≤ Fintype.card V
+    omega
+
+/-- One residual pass: when some vertex is undominated, find the vertex of largest gain and add it
+if its gain is positive. -/
+noncomputable def residualStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Finset V × Finset V) (_u : Unit) : (Finset V × Finset V) × ℕ :=
+  if st.2.card < Fintype.card V then
+    if 0 < (bestPass G st.2 st.1).1.1 then
+      ((bestPass G st.2 st.1).1.2.elim st (fun b => (insert b st.1, st.2 ∪ cn G b)),
+        (bestPass G st.2 st.1).2 + markCost G (bestPass G st.2 st.1).1.2)
+    else (st, (bestPass G st.2 st.1).2)
+  else (st, 1)
+
+theorem residualStep_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : Finset V × Finset V) (u : Unit) :
+    (residualStep G st u).2 ≤ 2 * (2 * G.edgeFinset.card + Fintype.card V) + Fintype.card V + 1 := by
+  have h1 := bestPass_steps_le G st.2 st.1
+  have h2 := markCost_le G (bestPass G st.2 st.1).1.2
+  unfold residualStep
+  split_ifs <;> omega
+
+/-- The first selected seed and its marking: `{seed}` and `N[seed]`. -/
+noncomputable def seedInit {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : Finset V × Finset V :=
+  ({seed}, cn G seed)
+
+/-- The pass that finds the second vertex of the seed, and the state after adding it. -/
+noncomputable def seedPass {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : (ℕ × Option V) × ℕ :=
+  bestPass G (seedInit G seed).2 (seedInit G seed).1
+
+noncomputable def seedState1 {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : Finset V × Finset V :=
+  if 0 < (seedPass G seed).1.1 then
+    (seedPass G seed).1.2.elim (seedInit G seed)
+      (fun b => (insert b (seedInit G seed).1, (seedInit G seed).2 ∪ cn G b))
+  else seedInit G seed
+
+/-- The four residual passes. -/
+noncomputable def seedResid {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : (Finset V × Finset V) × ℕ :=
+  runLoop (residualStep G) (seedState1 G seed) [(), (), (), ()]
+
+/-- The completing sweep, when the set does not dominate; its outer loop over the closed degrees
+costs `n`. -/
+noncomputable def seedFall {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : (Finset V × Finset V) × ℕ :=
+  if (seedResid G seed).1.2.card < Fintype.card V then
+    runLoop (cdStep G) (seedResid G seed).1 (cdOrder G)
+  else ((seedResid G seed).1, 0)
+
+/-- The pruned set of a seed. -/
+noncomputable def seedPruned {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : Finset V × ℕ :=
+  prune G (seedFall G seed).1.1
+
+/-- The steps of one seed: the marking of `N[seed]` (`n`), the pass for the second vertex, its
+marking (`n`), the four residual passes, the outer loop of the sweep (`n`), the sweep, the pruning,
+and the test of domination. -/
+noncomputable def seedCost {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seed : V) : ℕ :=
+  Fintype.card V + (seedPass G seed).2 + markCost G (seedPass G seed).1.2 +
+    (seedResid G seed).2 + Fintype.card V + (seedFall G seed).2 + (seedPruned G seed).2 +
+    (4 * Fintype.card V + 2 * G.edgeFinset.card)
+
+theorem seedResid_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (seed : V) :
+    (seedResid G seed).2 ≤
+      4 * (2 * (2 * G.edgeFinset.card + Fintype.card V) + Fintype.card V + 1) := by
+  have h := runLoop_steps_le (residualStep G)
+    (fun _ => 2 * (2 * G.edgeFinset.card + Fintype.card V) + Fintype.card V + 1)
+    (residualStep_le G) (seedState1 G seed) [(), (), (), ()]
+  unfold seedResid
+  refine h.trans ?_
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil]
+  omega
+
+/-- The sweep takes at most `2 (2 m + n)` steps. -/
+theorem seedFall_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (seed : V) :
+    (seedFall G seed).2 ≤ 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+  have h1 := runLoop_steps_le (cdStep G) (fun v => 2 * (G.degree v + 1)) (cdStep_le G)
+    (seedResid G seed).1 (cdOrder G)
+  have h2 := perm_sum (cdOrder G) (cdOrder_perm G) (fun v => 2 * (G.degree v + 1))
+  have h3 : ∑ v : V, 2 * (G.degree v + 1) = 2 * (2 * G.edgeFinset.card + Fintype.card V) := by
+    rw [← Finset.mul_sum, sum_degree_succ]
+  unfold seedFall
+  split_ifs
+  · omega
+  · dsimp only
+    omega
+
+/-- One seed takes at most `27 n + 34 m + 4` steps. -/
+theorem seedCost_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (seed : V) :
+    seedCost G seed ≤ 27 * Fintype.card V + 34 * G.edgeFinset.card + 4 := by
+  have h1 := bestPass_steps_le G (seedInit G seed).2 (seedInit G seed).1
+  have h2 := markCost_le G (seedPass G seed).1.2
+  have h3 := seedResid_le G seed
+  have h4 := seedFall_le G seed
+  have h5 := prune_steps_le G (seedFall G seed).1.1
+  unfold seedCost
+  unfold seedPass at h2 ⊢
+  unfold seedPruned
+  omega
+
+/-- The test of domination of the pruned set of a seed. -/
+noncomputable def seedDominates {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (D : Finset V) : Bool :=
+  decide (∀ v : V, v ∈ D ∨ ∃ u ∈ D, G.Adj u v)
+
+/-- One iteration of the loop over the seeds: the state is the smallest dominating set so far and
+whether the function has returned (a set of at most two vertices). -/
+noncomputable def seedsStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Option (Finset V) × Bool) (seed : V) : (Option (Finset V) × Bool) × ℕ :=
+  if st.2 then (st, 1)
+  else if seedDominates G (seedPruned G seed).1 then
+    if (seedPruned G seed).1.card ≤ 2 then ((some (seedPruned G seed).1, true), seedCost G seed + 1)
+    else
+      ((match st.1 with
+        | none => some (seedPruned G seed).1
+        | some b => if (seedPruned G seed).1.card < b.card then some (seedPruned G seed).1 else some b,
+        false), seedCost G seed + 1)
+  else (st, seedCost G seed + 1)
+
+theorem seedsStep_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : Option (Finset V) × Bool) (seed : V) :
+    (seedsStep G st seed).2 ≤ 27 * Fintype.card V + 34 * G.edgeFinset.card + 5 := by
+  have h := seedCost_le G seed
+  unfold seedsStep
+  split_ifs <;> omega
+
+/-- The seeds: the four vertices of largest closed degree. -/
+noncomputable def fourSeedsList {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : List V :=
+  (cdOrder G).take 4
+
+/-- `seed_and_complete_dominating_set` with four seeds: the buckets (`4 n`) and the loop. -/
+noncomputable def fourSeeds {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    Finset V × ℕ :=
+  (((runLoop (seedsStep G) (none, false) (fourSeedsList G)).1.1).getD ∅,
+    4 * Fintype.card V + (runLoop (seedsStep G) (none, false) (fourSeedsList G)).2)
+
+/-- `four_seeds` takes at most `112 n + 136 m + 20` steps. -/
+theorem fourSeeds_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (fourSeeds G).2 ≤ 112 * Fintype.card V + 136 * G.edgeFinset.card + 20 := by
+  have h1 := runLoop_steps_le (seedsStep G)
+    (fun _ => 27 * Fintype.card V + 34 * G.edgeFinset.card + 5) (seedsStep_le G)
+    (none, false) (fourSeedsList G)
+  have h2 : ((fourSeedsList G).map
+      (fun _ => 27 * Fintype.card V + 34 * G.edgeFinset.card + 5)).sum ≤
+      4 * (27 * Fintype.card V + 34 * G.edgeFinset.card + 5) := by
+    have h := List.sum_le_length_nsmul
+      ((fourSeedsList G).map (fun _ => 27 * Fintype.card V + 34 * G.edgeFinset.card + 5))
+      (27 * Fintype.card V + 34 * G.edgeFinset.card + 5)
+      (by
+        intro x hx
+        rw [List.mem_map] at hx
+        obtain ⟨a, _, rfl⟩ := hx
+        exact Nat.le_refl _)
+    have hl : (fourSeedsList G).length ≤ 4 := by
+      unfold fourSeedsList
+      simp
+    rw [List.length_map, smul_eq_mul] at h
+    exact h.trans (Nat.mul_le_mul_right _ hl)
+  unfold fourSeeds
+  dsimp only
+  omega
+
+end Vega
+
+/-!
+# `max_coverage` as a metered program
+
+`greedy_max_coverage_dominating_set` keeps, for each vertex, its gain (the number of undominated
+vertices of its closed neighbourhood) and a bucket queue keyed by gain, with lazy deletion: when a
+gain drops, a fresh entry is pushed into the lower bucket, and a stale entry is discarded when popped.
+The pointer `top` to the highest bucket only moves down.
+
+Here the queue is the function `buckets : ℕ → List V`, and the program is `coverRun`, a loop of
+rounds. Each round pops entries until one is current (`popNext`), selects its vertex, and for every
+vertex `w` that the selection newly dominates reads `N[w]` and decrements the gain of each unselected
+`z ∈ N[w]`, pushing a fresh entry when the gain stays positive.
+
+The steps are charged one for each entry popped, one for each move of `top`, `deg s + 1` for reading
+`N[s]`, and for each newly dominated `w` two for each `z ∈ N[w]` (the read and the push) and one for
+the test of `w`. The bound is proved by a potential, the sum of
+
+* `covPhi`, the number of entries in the buckets at or below `top`,
+* `top`,
+* `qf`, the sum of `deg v + 3` over the unselected vertices,
+* `4 · pf`, four times the sum of `deg w + 1` over the undominated vertices,
+
+which is at least the steps still to come. The initial table of gains, the maximum, the buckets and
+the set of undominated vertices are charged `5 n + 1`.
+-/
+
+namespace Vega
+
+open Finset
+
+theorem cn_card_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (v : V) : (cn G v).card ≤ G.degree v + 1 := by
+  unfold cn
+  calc (insert v (G.neighborFinset v)).card ≤ (G.neighborFinset v).card + 1 :=
+        Finset.card_insert_le _ _
+    _ = G.degree v + 1 := by rw [SimpleGraph.card_neighborFinset_eq_degree]
+
+/-- The state of the queue: the buckets, the pointer, the gains, the selected and the undominated
+vertices. -/
+structure CovState (V : Type*) where
+  buckets : ℕ → List V
+  top : ℕ
+  gain : V → ℕ
+  sel : Finset V
+  und : Finset V
+
+/-- The entries in the buckets at or below the pointer. -/
+noncomputable def covPhi {V : Type*} (st : CovState V) : ℕ :=
+  ∑ i ∈ Finset.range (st.top + 1), (st.buckets i).length
+
+/-- The sum of `deg v + 3` over the unselected vertices. -/
+noncomputable def qf {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (sel : Finset V) : ℕ :=
+  ∑ v ∈ (Finset.univ : Finset V).filter (fun v => v ∉ sel), (G.degree v + 3)
+
+/-- The sum of `deg w + 1` over the undominated vertices. -/
+noncomputable def pf {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (und : Finset V) : ℕ :=
+  ∑ w ∈ und, (G.degree w + 1)
+
+theorem covPhi_dec_top {V : Type*} (st : CovState V) (h0 : st.top ≠ 0)
+    (hb : st.buckets st.top = []) :
+    covPhi { st with top := st.top - 1 } = covPhi st := by
+  have h1 : st.top - 1 + 1 = st.top := by omega
+  unfold covPhi
+  dsimp only
+  rw [h1, Finset.sum_range_succ, hb]
+  all_goals simp
+
+theorem covPhi_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : List V)
+    (hb : st.buckets st.top = c :: rest) :
+    covPhi { st with buckets := Function.update st.buckets st.top rest } + 1 = covPhi st := by
+  have h1 : ∑ i ∈ Finset.range st.top, (Function.update st.buckets st.top rest i).length
+      = ∑ i ∈ Finset.range st.top, (st.buckets i).length :=
+    Finset.sum_congr rfl (fun i hi => by
+      rw [Function.update_apply, ite_eq_right (Nat.ne_of_lt (Finset.mem_range.mp hi))])
+  unfold covPhi
+  dsimp only
+  rw [Finset.sum_range_succ, Finset.sum_range_succ, h1, Function.update_apply, ite_eq_left rfl, hb]
+  all_goals (simp only [List.length_cons]; omega)
+
+theorem covPhi_push {V : Type*} [DecidableEq V] (st st' : CovState V) (g : ℕ) (z : V)
+    (ht : st'.top = st.top)
+    (hb : st'.buckets = Function.update st.buckets g (z :: st.buckets g)) :
+    covPhi st' ≤ covPhi st + 1 := by
+  unfold covPhi
+  rw [ht, hb]
+  have h1 : ∀ i, (Function.update st.buckets g (z :: st.buckets g) i).length ≤
+      (st.buckets i).length + (if i = g then 1 else 0) := by
+    intro i
+    rw [Function.update_apply]
+    by_cases h : i = g
+    · subst h
+      simp
+    · simp [h]
+  have h2 : ∑ i ∈ Finset.range (st.top + 1), (if i = g then 1 else 0) ≤ 1 := by
+    rw [Finset.sum_ite_eq']
+    split_ifs <;> omega
+  calc ∑ i ∈ Finset.range (st.top + 1),
+        (Function.update st.buckets g (z :: st.buckets g) i).length
+      ≤ ∑ i ∈ Finset.range (st.top + 1), ((st.buckets i).length + (if i = g then 1 else 0)) :=
+        Finset.sum_le_sum (fun i _ => h1 i)
+    _ = ∑ i ∈ Finset.range (st.top + 1), (st.buckets i).length +
+        ∑ i ∈ Finset.range (st.top + 1), (if i = g then 1 else 0) := Finset.sum_add_distrib
+    _ ≤ _ := by omega
+
+/-- Popping: entries are removed from the bucket at `top` until one is current (not selected and with
+gain equal to `top`); an empty bucket moves `top` down. Each popped entry and each move is one step. -/
+noncomputable def popNext {V : Type*} [DecidableEq V] : ℕ → CovState V → Option V × CovState V × ℕ
+  | 0, st => (none, st, 0)
+  | fuel + 1, st =>
+    if st.top = 0 then (none, st, 1)
+    else
+      match st.buckets st.top with
+      | [] =>
+        match popNext fuel { st with top := st.top - 1 } with
+        | (o, sp, k) => (o, sp, k + 1)
+      | c :: rest =>
+        if c ∈ st.sel ∨ st.gain c ≠ st.top then
+          match popNext fuel { st with buckets := Function.update st.buckets st.top rest } with
+          | (o, sp, k) => (o, sp, k + 1)
+        else (some c, { st with buckets := Function.update st.buckets st.top rest }, 1)
+
+/-- The steps of a pop plus the entries left are at most the entries before plus the distance `top`
+moved, plus one; the pointer does not rise; the selected and undominated sets are unchanged; a vertex
+returned is not selected. -/
+theorem popNext_spec {V : Type*} [DecidableEq V] :
+    ∀ (fuel : ℕ) (st : CovState V) (o : Option V) (sp : CovState V) (k : ℕ),
+      popNext fuel st = (o, sp, k) →
+      sp.top ≤ st.top ∧ sp.sel = st.sel ∧ sp.und = st.und ∧ (∀ s, o = some s → s ∉ st.sel) ∧
+      k + covPhi sp ≤ covPhi st + (st.top - sp.top) + 1 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro st o sp k h
+    simp only [popNext, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨le_refl _, rfl, rfl, ?_, ?_⟩
+    · intro s hs
+      cases hs
+    · omega
+  | succ f ih =>
+    intro st o sp k h
+    simp only [popNext] at h
+    by_cases h0 : st.top = 0
+    · rw [ite_eq_left h0] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      refine ⟨le_refl _, rfl, rfl, ?_, ?_⟩
+      · intro s hs
+        cases hs
+      · omega
+    · rw [ite_eq_right h0] at h
+      rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
+      · simp only [hb] at h
+        rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
+        simp only [hr, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        obtain ⟨a1, a2, a3, a4, a5⟩ := ih _ _ _ _ hr
+        have a1' : sp'.top ≤ st.top - 1 := a1
+        have a2' : sp'.sel = st.sel := a2
+        have a3' : sp'.und = st.und := a3
+        have a4' : ∀ s, o' = some s → s ∉ st.sel := a4
+        have a5' : k' + covPhi sp' ≤ covPhi { st with top := st.top - 1 } +
+            (st.top - 1 - sp'.top) + 1 := a5
+        have hp := covPhi_dec_top st h0 hb
+        refine ⟨by omega, a2', a3', a4', by omega⟩
+      · simp only [hb] at h
+        have hp := covPhi_pop st c rest hb
+        by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
+        · rw [ite_eq_left hc] at h
+          rcases hr : popNext f { st with buckets := Function.update st.buckets st.top rest } with
+            ⟨o', sp', k'⟩
+          simp only [hr, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          obtain ⟨a1, a2, a3, a4, a5⟩ := ih _ _ _ _ hr
+          have a1' : sp'.top ≤ st.top := a1
+          have a2' : sp'.sel = st.sel := a2
+          have a3' : sp'.und = st.und := a3
+          have a4' : ∀ s, o' = some s → s ∉ st.sel := a4
+          have a5' : k' + covPhi sp' ≤
+              covPhi { st with buckets := Function.update st.buckets st.top rest } +
+              (st.top - sp'.top) + 1 := a5
+          exact ⟨a1', a2', a3', a4', by omega⟩
+        · rw [ite_eq_right hc] at h
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          have hc' : c ∉ st.sel ∧ st.gain c = st.top := by
+            push Not at hc
+            exact hc
+          refine ⟨le_refl _, rfl, rfl, ?_, ?_⟩
+          · intro s hs
+            cases hs
+            exact hc'.1
+          · show 1 + covPhi { st with buckets := Function.update st.buckets st.top rest } ≤
+              covPhi st + (st.top - st.top) + 1
+            omega
+
+/-- One decrement of the gain of `z` after a vertex of its neighbourhood became dominated: a selected
+`z` is skipped (one step); otherwise the gain drops, and a fresh entry is pushed into the lower bucket
+when the gain stays positive (two steps). -/
+noncomputable def decStep {V : Type*} [DecidableEq V] (st : CovState V) (z : V) : CovState V × ℕ :=
+  if z ∈ st.sel then (st, 1)
+  else if 1 ≤ st.gain z - 1 then
+    ({ st with gain := Function.update st.gain z (st.gain z - 1),
+               buckets := Function.update st.buckets (st.gain z - 1)
+                 (z :: st.buckets (st.gain z - 1)) }, 2)
+  else ({ st with gain := Function.update st.gain z (st.gain z - 1) }, 2)
+
+theorem decStep_spec {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : CovState V)
+    (a : ℕ) (h : decStep st z = (st', a)) :
+    st'.top = st.top ∧ st'.sel = st.sel ∧ st'.und = st.und ∧ a ≤ 2 ∧
+      covPhi st' ≤ covPhi st + 1 := by
+  unfold decStep at h
+  split_ifs at h with h1 h2
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, by omega, by omega⟩
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, le_refl _, covPhi_push st _ (st.gain z - 1) z rfl rfl⟩
+  · simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, le_refl _, Nat.le_succ_of_le (Nat.le_refl _)⟩
+
+/-- The decrements over a list of vertices. -/
+noncomputable def decLoop {V : Type*} [DecidableEq V] : List V → CovState V → CovState V × ℕ
+  | [], st => (st, 0)
+  | z :: zs, st =>
+    match decStep st z with
+    | (st', a) =>
+      match decLoop zs st' with
+      | (st'', b) => (st'', a + b)
+
+theorem decLoop_spec {V : Type*} [DecidableEq V] :
+    ∀ (zs : List V) (st st' : CovState V) (a : ℕ), decLoop zs st = (st', a) →
+      st'.top = st.top ∧ st'.sel = st.sel ∧ st'.und = st.und ∧ a ≤ 2 * zs.length ∧
+        covPhi st' ≤ covPhi st + zs.length := by
+  intro zs
+  induction zs with
+  | nil =>
+    intro st st' a h
+    simp only [decLoop, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, by simp, by simp⟩
+  | cons z zs ih =>
+    intro st st' a h
+    simp only [decLoop] at h
+    rcases h1 : decStep st z with ⟨s1, a1⟩
+    rcases h2 : decLoop zs s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨b1, b2, b3, b4, b5⟩ := decStep_spec st z s1 a1 h1
+    obtain ⟨c1, c2, c3, c4, c5⟩ := ih s1 s2 a2 h2
+    refine ⟨c1.trans b1, c2.trans b2, c3.trans b3, ?_, ?_⟩
+    · simp only [List.length_cons]
+      omega
+    · simp only [List.length_cons]
+      omega
+
+theorem pf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (und : Finset V) (w : V) (hw : w ∈ und) :
+    pf G (und.erase w) + (G.degree w + 1) = pf G und := by
+  unfold pf
+  rw [add_comm]
+  exact Finset.add_sum_erase und (fun w => G.degree w + 1) hw
+
+/-- A vertex `w` that has just become dominated: it leaves the undominated set, its closed
+neighbourhood is read and each unselected vertex of it is decremented; one step for the test. -/
+noncomputable def wStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : CovState V) (w : V) : CovState V × ℕ :=
+  match decLoop (cn G w).toList { st with und := st.und.erase w } with
+  | (st', a) => (st', a + 1)
+
+theorem wStep_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st : CovState V) (w : V) (st' : CovState V) (a : ℕ)
+    (h : wStep G st w = (st', a)) :
+    st'.top = st.top ∧ st'.sel = st.sel ∧ st'.und = st.und.erase w ∧
+      a ≤ 3 * (G.degree w + 1) ∧ covPhi st' ≤ covPhi st + (G.degree w + 1) := by
+  unfold wStep at h
+  rcases hd : decLoop (cn G w).toList { st with und := st.und.erase w } with ⟨s1, a1⟩
+  simp only [hd, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨b1, b2, b3, b4, b5⟩ := decLoop_spec _ _ s1 a1 hd
+  have hl : (cn G w).toList.length ≤ G.degree w + 1 := by
+    rw [Finset.length_toList]
+    exact cn_card_le G w
+  have hphi : covPhi ({ st with und := st.und.erase w } : CovState V) = covPhi st := rfl
+  refine ⟨b1, b2, b3, ?_, ?_⟩
+  · omega
+  · omega
+
+/-- The vertices of `N[s]` that are still undominated. -/
+noncomputable def newly {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (s : V) (und : Finset V) : List V :=
+  ((cn G s).filter (fun w => w ∈ und)).toList
+
+/-- The loop over the newly dominated vertices. -/
+noncomputable def wLoop {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    List V → CovState V → CovState V × ℕ
+  | [], st => (st, 0)
+  | w :: ws, st =>
+    match wStep G st w with
+    | (st', a) =>
+      match wLoop G ws st' with
+      | (st'', b) => (st'', a + b)
+
+theorem wLoop_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (ws : List V) (st st' : CovState V) (a : ℕ), wLoop G ws st = (st', a) → ws.Nodup →
+      (∀ w ∈ ws, w ∈ st.und) →
+      st'.top = st.top ∧ st'.sel = st.sel ∧
+        a ≤ 3 * (ws.map (fun w => G.degree w + 1)).sum ∧
+        covPhi st' ≤ covPhi st + (ws.map (fun w => G.degree w + 1)).sum ∧
+        pf G st'.und + (ws.map (fun w => G.degree w + 1)).sum ≤ pf G st.und := by
+  intro ws
+  induction ws with
+  | nil =>
+    intro st st' a h _ _
+    simp only [wLoop, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, by simp, by simp, by simp⟩
+  | cons w ws ih =>
+    intro st st' a h hnd hsub
+    simp only [wLoop] at h
+    rcases h1 : wStep G st w with ⟨s1, a1⟩
+    rcases h2 : wLoop G ws s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have hw : w ∈ st.und := hsub w (by simp)
+    obtain ⟨b1, b2, b3, b4, b5⟩ := wStep_spec G st w s1 a1 h1
+    have hnd' := List.nodup_cons.mp hnd
+    have hsub' : ∀ x ∈ ws, x ∈ s1.und := by
+      intro x hx
+      rw [b3]
+      exact Finset.mem_erase.mpr ⟨fun hxw => hnd'.1 (hxw ▸ hx), hsub x (List.mem_cons_of_mem _ hx)⟩
+    obtain ⟨c1, c2, c3, c4, c5⟩ := ih s1 s2 a2 h2 hnd'.2 hsub'
+    have hp := pf_erase G st.und w hw
+    rw [b3] at c5
+    simp only [List.map_cons, List.sum_cons]
+    refine ⟨c1.trans b1, c2.trans b2, by omega, by omega, by omega⟩
+
+/-- Selecting `s`: `N[s]` is read (`deg s + 1`), `s` is marked selected, and each newly dominated
+vertex is processed. -/
+noncomputable def selectVertex {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (s : V) (sp : CovState V) : CovState V × ℕ :=
+  match wLoop G (newly G s sp.und) { sp with sel := insert s sp.sel } with
+  | (st', a) => (st', a + (G.degree s + 1))
+
+theorem selectVertex_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (s : V) (sp st' : CovState V) (a : ℕ)
+    (h : selectVertex G s sp = (st', a)) :
+    st'.top = sp.top ∧ st'.sel = insert s sp.sel ∧
+      a + 4 * pf G st'.und + covPhi st' ≤ 4 * pf G sp.und + covPhi sp + (G.degree s + 1) := by
+  unfold selectVertex at h
+  rcases hw : wLoop G (newly G s sp.und) { sp with sel := insert s sp.sel } with ⟨s1, a1⟩
+  simp only [hw, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  have hnd : (newly G s sp.und).Nodup := Finset.nodup_toList _
+  have hsub : ∀ w ∈ newly G s sp.und,
+      w ∈ ({ sp with sel := insert s sp.sel } : CovState V).und := by
+    intro w hw'
+    unfold newly at hw'
+    rw [Finset.mem_toList, Finset.mem_filter] at hw'
+    exact hw'.2
+  obtain ⟨b1, b2, b3, b4, b5⟩ := wLoop_spec G _ _ s1 a1 hw hnd hsub
+  have hphi : covPhi ({ sp with sel := insert s sp.sel } : CovState V) = covPhi sp := rfl
+  have hpf : pf G ({ sp with sel := insert s sp.sel } : CovState V).und = pf G sp.und := rfl
+  refine ⟨b1, b2, ?_⟩
+  omega
+
+/-- The loop of rounds, with fuel. -/
+noncomputable def coverRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    ℕ → CovState V → Finset V × ℕ
+  | 0, st => (st.sel, 0)
+  | f + 1, st =>
+    if st.und = ∅ then (st.sel, 1)
+    else
+      match popNext (covPhi st + st.top + 1) st with
+      | (none, sp, k) => (sp.sel, k + 1)
+      | (some s, sp, k) =>
+        match selectVertex G s sp with
+        | (st', a) =>
+          match coverRun G f st' with
+          | (D, b) => (D, b + k + a + 1)
+
+/-- Selecting an unselected vertex lowers `qf` by `deg s + 3`. -/
+theorem qf_step {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (sel : Finset V) (s : V) (hs : s ∉ sel) :
+    qf G (insert s sel) + (G.degree s + 3) ≤ qf G sel := by
+  have h1 : insert s ((Finset.univ : Finset V).filter (fun v => v ∉ insert s sel)) ⊆
+      (Finset.univ : Finset V).filter (fun v => v ∉ sel) := by
+    intro x hx
+    rw [Finset.mem_insert] at hx
+    rw [Finset.mem_filter]
+    refine ⟨Finset.mem_univ _, ?_⟩
+    rcases hx with hx | hx
+    · rw [hx]
+      exact hs
+    · exact fun h => (Finset.mem_filter.mp hx).2 (Finset.mem_insert_of_mem h)
+  have h2 : s ∉ (Finset.univ : Finset V).filter (fun v => v ∉ insert s sel) := by
+    intro h
+    exact (Finset.mem_filter.mp h).2 (Finset.mem_insert_self _ _)
+  have h3 := Finset.sum_le_sum_of_subset (f := fun v => G.degree v + 3) h1
+  rw [Finset.sum_insert h2] at h3
+  unfold qf
+  omega
+
+/-- The rounds take at most `covPhi + top + qf + 4 pf + 2` steps. -/
+theorem coverRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (f : ℕ) (st : CovState V) (D : Finset V) (b : ℕ), coverRun G f st = (D, b) →
+      b ≤ covPhi st + st.top + qf G st.sel + 4 * pf G st.und + 2 := by
+  intro f
+  induction f with
+  | zero =>
+    intro st D b h
+    simp only [coverRun, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    omega
+  | succ f ih =>
+    intro st D b h
+    simp only [coverRun] at h
+    by_cases hu : st.und = ∅
+    · rw [ite_eq_left hu] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      omega
+    · rw [ite_eq_right hu] at h
+      rcases hp : popNext (covPhi st + st.top + 1) st with ⟨o, sp, k⟩
+      obtain ⟨a1, a2, a3, a4, a5⟩ := popNext_spec _ st o sp k hp
+      rw [hp] at h
+      cases o with
+      | none =>
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        omega
+      | some s =>
+        rcases hs : selectVertex G s sp with ⟨st', a⟩
+        rcases hr : coverRun G f st' with ⟨D', b'⟩
+        simp only [hs, hr, Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        have hsn : s ∉ sp.sel := by
+          rw [a2]
+          exact a4 s rfl
+        obtain ⟨c1, c2, c3⟩ := selectVertex_spec G s sp st' a hs
+        have ih' := ih st' D' b' hr
+        have hq := qf_step G sp.sel s hsn
+        rw [← c2, a2] at hq
+        have hpu : pf G sp.und = pf G st.und := by rw [a3]
+        rw [c1] at ih'
+        omega
+
+/-- The largest initial gain. -/
+noncomputable def maxGain {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : ℕ :=
+  (Finset.univ : Finset V).sup (fun v => G.degree v + 1)
+
+/-- The initial state: gain `deg v + 1`, each vertex in the bucket of its gain, nothing selected,
+everything undominated. -/
+noncomputable def covInit {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : CovState V where
+  buckets := fun g => (Finset.univ : Finset V).toList.filter (fun v => decide (G.degree v + 1 = g))
+  top := maxGain G
+  gain := fun v => G.degree v + 1
+  sel := ∅
+  und := Finset.univ
+
+theorem sum_fiber_le {V : Type*} (f : V → ℕ) (s : ℕ) :
+    ∀ l : List V, ∑ g ∈ Finset.range s, (l.filter (fun v => decide (f v = g))).length ≤ l.length := by
+  intro l
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+    have h : ∀ g, ((a :: t).filter (fun v => decide (f v = g))).length =
+        (t.filter (fun v => decide (f v = g))).length + (if f a = g then 1 else 0) := by
+      intro g
+      by_cases hg : f a = g
+      · simp [hg]
+      · simp [hg]
+    simp only [h, Finset.sum_add_distrib, List.length_cons]
+    have h2 : ∑ g ∈ Finset.range s, (if f a = g then 1 else 0) ≤ 1 := by
+      rw [Finset.sum_ite_eq]
+      split_ifs <;> omega
+    omega
+
+theorem maxGain_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : maxGain G ≤ Fintype.card V := by
+  unfold maxGain
+  refine Finset.sup_le (fun v _ => ?_)
+  have := G.degree_lt_card_verts v
+  show G.degree v + 1 ≤ Fintype.card V
+  omega
+
+theorem covInit_phi_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : covPhi (covInit G) ≤ Fintype.card V := by
+  have h := sum_fiber_le (fun v => G.degree v + 1) ((covInit G).top + 1)
+    (Finset.univ : Finset V).toList
+  rw [Finset.length_toList, Finset.card_univ] at h
+  exact h
+
+theorem covInit_qf_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    qf G (covInit G).sel ≤ 2 * G.edgeFinset.card + 3 * Fintype.card V := by
+  have hf : (Finset.univ : Finset V).filter (fun v => v ∉ (covInit G).sel) = Finset.univ := by
+    ext x
+    simp [covInit]
+  have hs : ∑ v : V, (G.degree v + 3) = (∑ v : V, (G.degree v + 1)) + ∑ v : V, 2 := by
+    rw [← Finset.sum_add_distrib]
+  unfold qf
+  rw [hf, hs, sum_degree_succ, Finset.sum_const, Finset.card_univ, smul_eq_mul]
+  omega
+
+/-- `greedy_max_coverage_dominating_set`: the initial tables (`5 n + 1`), the rounds, and the
+pruning. -/
+noncomputable def maxCoverage {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] : Finset V × ℕ :=
+  match coverRun G (Fintype.card V + 1) (covInit G) with
+  | (D, b) => ((prune G D).1, 5 * Fintype.card V + 1 + b + (prune G D).2)
+
+/-- `max_coverage` takes at most `18 n + 18 m + 3` steps. -/
+theorem maxCoverage_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    (maxCoverage G).2 ≤ 18 * Fintype.card V + 18 * G.edgeFinset.card + 3 := by
+  unfold maxCoverage
+  rcases hr : coverRun G (Fintype.card V + 1) (covInit G) with ⟨D, b⟩
+  simp only
+  have h1 := coverRun_steps_le G _ _ D b hr
+  have h2 := prune_steps_le G D
+  have h3 := covInit_phi_le G
+  have h4 := maxGain_le G
+  have h5 := covInit_qf_le G
+  have h6 : pf G (covInit G).und = 2 * G.edgeFinset.card + Fintype.card V := by
+    unfold pf
+    exact sum_degree_succ G
+  have h7 : (covInit G).top = maxGain G := rfl
+  omega
+
+end Vega
+
+/-!
+# `union_reprune` as a metered program
+
+`union_reprune` counts the votes of the candidate sets, takes the vertices with at least half of the
+votes as seeds, completes them into a dominating set with `_complete`, and prunes.
+
+`_complete` first selects each seed (it reads `N[seed]` and, for each undominated `y` there, marks `y`
+dominated and decrements the gain of every vertex of `N[y]`). It then builds a bucket queue from the
+gains and repeats: pop an entry; if its gain differs from the bucket's level, move the entry to the
+bucket of its gain (dropping it when the gain is `0`); otherwise select the vertex.
+
+A vertex has at most one entry. The queue is therefore the function `lvl : V → ℕ`, the bucket of the
+entry of each vertex (`0` for none); which vertex of the top bucket is popped is left to the program
+(the first one of a list) and the bound holds for every choice. The gain of an entry never exceeds
+its level, so a stale pop strictly lowers the level of one vertex, and a selection removes the
+entry. The potential is `∑ lvl`, plus `top`, plus `qq` (the sum of `deg v + 3` over the vertices with
+an entry), plus `2 · pf`.
+-/
+
+namespace Vega
+
+open Finset
+
+structure CS (V : Type*) where
+  lvl : V → ℕ
+  top : ℕ
+  gain : V → ℕ
+  chosen : Finset V
+  und : Finset V
+
+/-- The sum of the levels. -/
+noncomputable def psi {V : Type*} [Fintype V] (lvl : V → ℕ) : ℕ := ∑ v, lvl v
+
+/-- The sum of `deg v + 3` over the vertices that have an entry. -/
+noncomputable def qq {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (lvl : V → ℕ) : ℕ :=
+  ∑ v, (if 1 ≤ lvl v then G.degree v + 3 else 0)
+
+/-- The gain of an entry does not exceed its level. -/
+noncomputable def InvC {V : Type*} (st : CS V) : Prop := ∀ v, 1 ≤ st.lvl v → st.gain v ≤ st.lvl v
+
+theorem sum_update_point {V : Type*} [DecidableEq V] [Fintype V] (F : V → ℕ → ℕ) (lvl : V → ℕ)
+    (c : V) (x : ℕ) :
+    ∑ v, F v (Function.update lvl c x v) + F c (lvl c) = ∑ v, F v (lvl v) + F c x := by
+  have h1 : F c (Function.update lvl c x c) +
+      ∑ v ∈ (Finset.univ : Finset V).erase c, F v (Function.update lvl c x v) =
+      ∑ v, F v (Function.update lvl c x v) :=
+    Finset.add_sum_erase (Finset.univ : Finset V) (fun v => F v (Function.update lvl c x v))
+      (Finset.mem_univ c)
+  have h2 : F c (lvl c) + ∑ v ∈ (Finset.univ : Finset V).erase c, F v (lvl v) =
+      ∑ v, F v (lvl v) :=
+    Finset.add_sum_erase (Finset.univ : Finset V) (fun v => F v (lvl v)) (Finset.mem_univ c)
+  have h3 : ∑ v ∈ (Finset.univ : Finset V).erase c, F v (Function.update lvl c x v) =
+      ∑ v ∈ (Finset.univ : Finset V).erase c, F v (lvl v) :=
+    Finset.sum_congr rfl (fun v hv => by
+      rw [Function.update_apply, ite_eq_right (Finset.ne_of_mem_erase hv)])
+  have h4 : F c (Function.update lvl c x c) = F c x := by
+    rw [Function.update_apply, ite_eq_left rfl]
+  omega
+
+theorem invC_update {V : Type*} [DecidableEq V] (st : CS V) (hinv : InvC st) (c : V) (x : ℕ)
+    (hx : 1 ≤ x → st.gain c ≤ x) :
+    InvC ({ st with lvl := Function.update st.lvl c x } : CS V) := by
+  intro v hv
+  change 1 ≤ Function.update st.lvl c x v at hv
+  change st.gain v ≤ Function.update st.lvl c x v
+  by_cases hvc : v = c
+  · subst hvc
+    rw [Function.update_apply, ite_eq_left rfl] at hv ⊢
+    exact hx hv
+  · rw [Function.update_apply, ite_eq_right hvc] at hv ⊢
+    exact hinv v hv
+
+theorem invC_mono {V : Type*} (st st' : CS V) (hinv : InvC st) (hl : st'.lvl = st.lvl)
+    (hg : ∀ v, st'.gain v ≤ st.gain v) : InvC st' := by
+  intro v hv
+  rw [hl] at hv ⊢
+  exact le_trans (hg v) (hinv v hv)
+
+/-- The first vertex of the top bucket, if there is one. -/
+noncomputable def bucketHead {V : Type*} [DecidableEq V] [Fintype V] (st : CS V) : Option V :=
+  ((Finset.univ : Finset V).filter (fun v => st.lvl v = st.top)).toList.head?
+
+theorem bucketHead_spec {V : Type*} [DecidableEq V] [Fintype V] (st : CS V) (c : V)
+    (h : bucketHead st = some c) : st.lvl c = st.top := by
+  unfold bucketHead at h
+  have h1 := List.mem_of_mem_head? h
+  rw [Finset.mem_toList, Finset.mem_filter] at h1
+  exact h1.2
+
+/-- Popping: one step for each iteration of the loop of the Python. An empty top bucket moves `top`
+down; a stale entry moves to the bucket of its gain; a current entry is returned. -/
+noncomputable def popC {V : Type*} [DecidableEq V] [Fintype V] : ℕ → CS V → Option V × CS V × ℕ
+  | 0, st => (none, st, 0)
+  | fuel + 1, st =>
+    if st.top = 0 then (none, st, 1)
+    else
+      match bucketHead st with
+      | none =>
+        match popC fuel { st with top := st.top - 1 } with
+        | (o, sp, k) => (o, sp, k + 1)
+      | some c =>
+        if st.gain c ≠ st.top then
+          match popC fuel { st with lvl := Function.update st.lvl c (st.gain c) } with
+          | (o, sp, k) => (o, sp, k + 1)
+        else (some c, { st with lvl := Function.update st.lvl c 0 }, 1)
+
+theorem popC_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (fuel : ℕ) (st : CS V) (o : Option V) (sp : CS V) (k : ℕ), InvC st →
+      popC fuel st = (o, sp, k) →
+      sp.top ≤ st.top ∧ sp.gain = st.gain ∧ sp.und = st.und ∧ InvC sp ∧
+      (∀ s, o = some s → qq G sp.lvl + (G.degree s + 3) ≤ qq G st.lvl) ∧
+      qq G sp.lvl ≤ qq G st.lvl ∧
+      k + psi sp.lvl ≤ psi st.lvl + (st.top - sp.top) + 1 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro st o sp k hinv h
+    simp only [popC, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl, rfl⟩ := h
+    refine ⟨le_refl _, rfl, rfl, hinv, ?_, le_refl _, ?_⟩
+    · intro s hs
+      cases hs
+    · omega
+  | succ f ih =>
+    intro st o sp k hinv h
+    simp only [popC] at h
+    by_cases h0 : st.top = 0
+    · rw [ite_eq_left h0] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      refine ⟨le_refl _, rfl, rfl, hinv, ?_, le_refl _, ?_⟩
+      · intro s hs
+        cases hs
+      · omega
+    · rw [ite_eq_right h0] at h
+      rcases hb : bucketHead st with _ | c
+      · simp only [hb] at h
+        rcases hr : popC f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
+        simp only [hr, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        have hinv' : InvC ({ st with top := st.top - 1 } : CS V) := fun v hv => hinv v hv
+        obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := ih _ _ _ _ hinv' hr
+        have a1' : sp'.top ≤ st.top - 1 := a1
+        have a2' : sp'.gain = st.gain := a2
+        have a3' : sp'.und = st.und := a3
+        have a5' : ∀ s, o' = some s → qq G sp'.lvl + (G.degree s + 3) ≤ qq G st.lvl := a5
+        have a6' : qq G sp'.lvl ≤ qq G st.lvl := a6
+        have a7' : k' + psi sp'.lvl ≤ psi st.lvl + (st.top - 1 - sp'.top) + 1 := a7
+        exact ⟨by omega, a2', a3', a4, a5', a6', by omega⟩
+      · simp only [hb] at h
+        have hl := bucketHead_spec st c hb
+        have h1 : 1 ≤ st.lvl c := by
+          rw [hl]
+          omega
+        have hps : psi (Function.update st.lvl c (st.gain c)) + st.lvl c =
+            psi st.lvl + st.gain c :=
+          sum_update_point (fun _ l => l) st.lvl c (st.gain c)
+        have hqq : qq G (Function.update st.lvl c (st.gain c)) +
+            (if 1 ≤ st.lvl c then G.degree c + 3 else 0) =
+            qq G st.lvl + (if 1 ≤ st.gain c then G.degree c + 3 else 0) :=
+          sum_update_point (fun v l => if 1 ≤ l then G.degree v + 3 else 0) st.lvl c (st.gain c)
+        by_cases hs : st.gain c ≠ st.top
+        · rw [ite_eq_left hs] at h
+          rcases hr : popC f { st with lvl := Function.update st.lvl c (st.gain c) } with
+            ⟨o', sp', k'⟩
+          simp only [hr, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          have hinv2 : InvC ({ st with lvl := Function.update st.lvl c (st.gain c) } : CS V) :=
+            invC_update st hinv c (st.gain c) (fun _ => le_refl _)
+          obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := ih _ _ _ _ hinv2 hr
+          have a1' : sp'.top ≤ st.top := a1
+          have a2' : sp'.gain = st.gain := a2
+          have a3' : sp'.und = st.und := a3
+          have a5' : ∀ s, o' = some s →
+              qq G sp'.lvl + (G.degree s + 3) ≤ qq G (Function.update st.lvl c (st.gain c)) := a5
+          have a6' : qq G sp'.lvl ≤ qq G (Function.update st.lvl c (st.gain c)) := a6
+          have a7' : k' + psi sp'.lvl ≤ psi (Function.update st.lvl c (st.gain c)) +
+              (st.top - sp'.top) + 1 := a7
+          have hlt : st.gain c < st.top := by
+            have := hinv c h1
+            rw [hl] at this
+            omega
+          have hqle : (if 1 ≤ st.gain c then G.degree c + 3 else 0) ≤ G.degree c + 3 := by
+            split_ifs <;> omega
+          rw [ite_eq_left h1] at hqq
+          have hqd : qq G (Function.update st.lvl c (st.gain c)) ≤ qq G st.lvl := by omega
+          exact ⟨a1', a2', a3', a4, fun s hs' => by have := a5' s hs'; omega,
+            by omega, by omega⟩
+        · rw [ite_eq_right hs] at h
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          have hs' : st.gain c = st.top := by
+            by_contra hne
+            exact hs hne
+          have hinv2 : InvC ({ st with lvl := Function.update st.lvl c 0 } : CS V) :=
+            invC_update st hinv c 0 (fun h => absurd h (by omega))
+          have hps0 : psi (Function.update st.lvl c 0) + st.lvl c = psi st.lvl + 0 :=
+            sum_update_point (fun _ l => l) st.lvl c 0
+          have hqq0 : qq G (Function.update st.lvl c 0) +
+              (if 1 ≤ st.lvl c then G.degree c + 3 else 0) =
+              qq G st.lvl + (if 1 ≤ 0 then G.degree c + 3 else 0) :=
+            sum_update_point (fun v l => if 1 ≤ l then G.degree v + 3 else 0) st.lvl c 0
+          rw [ite_eq_left h1, ite_eq_right (show ¬ (1 ≤ 0) by omega)] at hqq0
+          refine ⟨le_refl _, rfl, rfl, hinv2, ?_, ?_, ?_⟩
+          · intro s hs2
+            have hcs : c = s := Option.some.inj hs2
+            rw [← hcs]
+            show qq G (Function.update st.lvl c 0) + (G.degree c + 3) ≤ qq G st.lvl
+            omega
+          · show qq G (Function.update st.lvl c 0) ≤ qq G st.lvl
+            omega
+          · show 1 + psi (Function.update st.lvl c 0) ≤ psi st.lvl + (st.top - st.top) + 1
+            omega
+
+/-- The gain of `z` drops by one (one step). -/
+noncomputable def decLoopC {V : Type*} [DecidableEq V] : List V → CS V → CS V × ℕ
+  | [], st => (st, 0)
+  | z :: zs, st =>
+    match decLoopC zs { st with gain := Function.update st.gain z (st.gain z - 1) } with
+    | (st', a) => (st', a + 1)
+
+theorem decLoopC_spec {V : Type*} [DecidableEq V] :
+    ∀ (zs : List V) (st st' : CS V) (a : ℕ), decLoopC zs st = (st', a) →
+      st'.lvl = st.lvl ∧ st'.top = st.top ∧ st'.und = st.und ∧
+        (∀ v, st'.gain v ≤ st.gain v) ∧ a = zs.length := by
+  intro zs
+  induction zs with
+  | nil =>
+    intro st st' a h
+    simp only [decLoopC, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, rfl, fun v => le_refl _, by simp⟩
+  | cons z zs ih =>
+    intro st st' a h
+    simp only [decLoopC] at h
+    rcases hr : decLoopC zs { st with gain := Function.update st.gain z (st.gain z - 1) } with
+      ⟨s1, a1⟩
+    simp only [hr, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨b1, b2, b3, b4, b5⟩ := ih _ s1 a1 hr
+    refine ⟨b1, b2, b3, ?_, ?_⟩
+    · intro v
+      have h1 := b4 v
+      have h2 : Function.update st.gain z (st.gain z - 1) v ≤ st.gain v := by
+        rw [Function.update_apply]
+        split_ifs with h
+        · subst h
+          omega
+        · exact le_refl _
+      exact le_trans h1 h2
+    · simp only [List.length_cons]
+      omega
+
+/-- A newly dominated vertex `w`: it leaves the undominated set; its closed neighbourhood is read
+(`deg w + 1`) and the gain of each vertex of it drops. -/
+noncomputable def wStepC {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : CS V) (w : V) : CS V × ℕ :=
+  match decLoopC (cn G w).toList { st with und := st.und.erase w } with
+  | (st', a) => (st', a + (G.degree w + 1))
+
+theorem wStepC_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st st' : CS V) (w : V) (a : ℕ) (h : wStepC G st w = (st', a)) :
+    st'.lvl = st.lvl ∧ st'.top = st.top ∧ st'.und = st.und.erase w ∧
+      (∀ v, st'.gain v ≤ st.gain v) ∧ a ≤ 2 * (G.degree w + 1) := by
+  unfold wStepC at h
+  rcases hd : decLoopC (cn G w).toList { st with und := st.und.erase w } with ⟨s1, a1⟩
+  simp only [hd, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨b1, b2, b3, b4, b5⟩ := decLoopC_spec _ _ s1 a1 hd
+  have hl : (cn G w).toList.length ≤ G.degree w + 1 := by
+    rw [Finset.length_toList]
+    exact cn_card_le G w
+  refine ⟨b1, b2, b3, b4, ?_⟩
+  omega
+
+noncomputable def wLoopC {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    List V → CS V → CS V × ℕ
+  | [], st => (st, 0)
+  | w :: ws, st =>
+    match wStepC G st w with
+    | (st', a) =>
+      match wLoopC G ws st' with
+      | (st'', b) => (st'', a + b)
+
+theorem wLoopC_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (ws : List V) (st st' : CS V) (a : ℕ), wLoopC G ws st = (st', a) → ws.Nodup →
+      (∀ w ∈ ws, w ∈ st.und) →
+      st'.lvl = st.lvl ∧ st'.top = st.top ∧ (∀ v, st'.gain v ≤ st.gain v) ∧
+        a ≤ 2 * (ws.map (fun w => G.degree w + 1)).sum ∧
+        pf G st'.und + (ws.map (fun w => G.degree w + 1)).sum ≤ pf G st.und := by
+  intro ws
+  induction ws with
+  | nil =>
+    intro st st' a h _ _
+    simp only [wLoopC, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, fun v => le_refl _, by simp, by simp⟩
+  | cons w ws ih =>
+    intro st st' a h hnd hsub
+    simp only [wLoopC] at h
+    rcases h1 : wStepC G st w with ⟨s1, a1⟩
+    rcases h2 : wLoopC G ws s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have hw : w ∈ st.und := hsub w (by simp)
+    obtain ⟨b1, b2, b3, b4, b5⟩ := wStepC_spec G st s1 w a1 h1
+    have hnd' := List.nodup_cons.mp hnd
+    have hsub' : ∀ x ∈ ws, x ∈ s1.und := by
+      intro x hx
+      rw [b3]
+      exact Finset.mem_erase.mpr ⟨fun hxw => hnd'.1 (hxw ▸ hx), hsub x (List.mem_cons_of_mem _ hx)⟩
+    obtain ⟨c1, c2, c3, c4, c5⟩ := ih s1 s2 a2 h2 hnd'.2 hsub'
+    have hp := pf_erase G st.und w hw
+    rw [b3] at c5
+    simp only [List.map_cons, List.sum_cons]
+    refine ⟨c1.trans b1, c2.trans b2, fun v => le_trans (c3 v) (b4 v), by omega, by omega⟩
+
+/-- Selecting `s` (a seed or a popped vertex): it joins the chosen set, `N[s]` is read, and each
+undominated vertex of it is processed. -/
+noncomputable def selectC {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (s : V) (sp : CS V) : CS V × ℕ :=
+  match wLoopC G (newly G s sp.und) { sp with chosen := insert s sp.chosen } with
+  | (st', a) => (st', a + (G.degree s + 1))
+
+theorem selectC_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (s : V) (sp st' : CS V) (a : ℕ) (h : selectC G s sp = (st', a)) :
+    st'.lvl = sp.lvl ∧ st'.top = sp.top ∧ (∀ v, st'.gain v ≤ sp.gain v) ∧
+      a + 2 * pf G st'.und ≤ 2 * pf G sp.und + (G.degree s + 1) := by
+  unfold selectC at h
+  rcases hw : wLoopC G (newly G s sp.und) { sp with chosen := insert s sp.chosen } with ⟨s1, a1⟩
+  simp only [hw, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  have hnd : (newly G s sp.und).Nodup := Finset.nodup_toList _
+  have hsub : ∀ w ∈ newly G s sp.und,
+      w ∈ ({ sp with chosen := insert s sp.chosen } : CS V).und := by
+    intro w hw'
+    unfold newly at hw'
+    rw [Finset.mem_toList, Finset.mem_filter] at hw'
+    exact hw'.2
+  obtain ⟨b1, b2, b3, b4, b5⟩ := wLoopC_spec G _ _ s1 a1 hw hnd hsub
+  have hpf : pf G ({ sp with chosen := insert s sp.chosen } : CS V).und = pf G sp.und := rfl
+  refine ⟨b1, b2, b3, ?_⟩
+  omega
+
+/-- The seeds, one after the other. -/
+noncomputable def seedLoop {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    List V → CS V → CS V × ℕ
+  | [], st => (st, 0)
+  | s :: ss, st =>
+    match selectC G s st with
+    | (st', a) =>
+      match seedLoop G ss st' with
+      | (st'', b) => (st'', a + b)
+
+theorem seedLoop_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (ss : List V) (st st' : CS V) (a : ℕ), seedLoop G ss st = (st', a) →
+      st'.lvl = st.lvl ∧ st'.top = st.top ∧ (∀ v, st'.gain v ≤ st.gain v) ∧
+        a + 2 * pf G st'.und ≤ 2 * pf G st.und + (ss.map (fun v => G.degree v + 1)).sum := by
+  intro ss
+  induction ss with
+  | nil =>
+    intro st st' a h
+    simp only [seedLoop, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl, fun v => le_refl _, by simp⟩
+  | cons s ss ih =>
+    intro st st' a h
+    simp only [seedLoop] at h
+    rcases h1 : selectC G s st with ⟨s1, a1⟩
+    rcases h2 : seedLoop G ss s1 with ⟨s2, a2⟩
+    simp only [h1, h2, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨b1, b2, b3, b4⟩ := selectC_spec G s st s1 a1 h1
+    obtain ⟨c1, c2, c3, c4⟩ := ih s1 s2 a2 h2
+    simp only [List.map_cons, List.sum_cons]
+    refine ⟨c1.trans b1, c2.trans b2, fun v => le_trans (c3 v) (b3 v), by omega⟩
+
+/-- The rounds of the queue, with fuel. -/
+noncomputable def complRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    ℕ → CS V → Finset V × ℕ
+  | 0, st => (st.chosen, 0)
+  | f + 1, st =>
+    if st.und = ∅ then (st.chosen, 1)
+    else
+      match popC (psi st.lvl + st.top + 1) st with
+      | (none, sp, k) => (sp.chosen, k + 1)
+      | (some s, sp, k) =>
+        match selectC G s sp with
+        | (st', a) =>
+          match complRun G f st' with
+          | (D, b) => (D, b + k + a + 1)
+
+/-- The rounds take at most `∑ lvl + top + qq + 2 pf + 2` steps. -/
+theorem complRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ∀ (f : ℕ) (st : CS V) (D : Finset V) (b : ℕ), InvC st → complRun G f st = (D, b) →
+      b ≤ psi st.lvl + st.top + qq G st.lvl + 2 * pf G st.und + 2 := by
+  intro f
+  induction f with
+  | zero =>
+    intro st D b _ h
+    simp only [complRun, Prod.mk.injEq] at h
+    obtain ⟨_, rfl⟩ := h
+    omega
+  | succ f ih =>
+    intro st D b hinv h
+    simp only [complRun] at h
+    by_cases hu : st.und = ∅
+    · rw [ite_eq_left hu] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      omega
+    · rw [ite_eq_right hu] at h
+      rcases hp : popC (psi st.lvl + st.top + 1) st with ⟨o, sp, k⟩
+      obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := popC_spec G _ st o sp k hinv hp
+      rw [hp] at h
+      cases o with
+      | none =>
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        omega
+      | some s =>
+        rcases hs : selectC G s sp with ⟨st', a⟩
+        rcases hr : complRun G f st' with ⟨D', b'⟩
+        simp only [hs, hr, Prod.mk.injEq] at h
+        obtain ⟨_, rfl⟩ := h
+        obtain ⟨c1, c2, c3, c4⟩ := selectC_spec G s sp st' a hs
+        have hinv' : InvC st' := invC_mono sp st' a4 c1 c3
+        have ih' := ih st' D' b' hinv' hr
+        have hq := a5 s rfl
+        have hpsi : psi st'.lvl = psi sp.lvl := by rw [c1]
+        have hqq : qq G st'.lvl = qq G sp.lvl := by rw [c1]
+        have hpu : pf G sp.und = pf G st.und := by rw [a3]
+        rw [c2, hpsi, hqq] at ih'
+        omega
+
+/-- The initial state of `_complete`: gains `deg v + 1`, nothing chosen, everything undominated. -/
+noncomputable def csInit {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    CS V where
+  lvl := fun _ => 0
+  top := 0
+  gain := fun v => G.degree v + 1
+  chosen := ∅
+  und := Finset.univ
+
+/-- After the seeds, the queue is built from the gains. -/
+noncomputable def toQueue {V : Type*} [DecidableEq V] [Fintype V] (st : CS V) : CS V :=
+  { st with lvl := st.gain, top := (Finset.univ : Finset V).sup st.gain }
+
+/-- The votes of a vertex. -/
+noncomputable def votes {V : Type*} [DecidableEq V] (cands : List (Finset V)) (v : V) : ℕ :=
+  (cands.filter (fun c => v ∈ c)).length
+
+/-- The seeds: the vertices with at least half of the votes. -/
+noncomputable def seedList {V : Type*} [DecidableEq V] [Fintype V] (cands : List (Finset V)) : List V :=
+  ((Finset.univ : Finset V).filter (fun v => (cands.length + 1) / 2 ≤ votes cands v)).toList
+
+/-- `_complete`: the table of gains (`n`), the seeds, the buckets (`n + top + 1`), and the rounds. -/
+noncomputable def completeSeeds {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (seeds : List V) : Finset V × ℕ :=
+  match seedLoop G seeds (csInit G) with
+  | (st1, a1) =>
+    match complRun G (Fintype.card V + 1) (toQueue st1) with
+    | (D, b) => (D, Fintype.card V + a1 + (Fintype.card V + (toQueue st1).top + 1) + b)
+
+/-- `union_reprune`: the votes (`∑ |c| + n`), `_complete`, and the pruning. -/
+noncomputable def unionReprune {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (cands : List (Finset V)) : Finset V × ℕ :=
+  match completeSeeds G (seedList cands) with
+  | (D, c) =>
+    ((prune G D).1, (cands.map Finset.card).sum + Fintype.card V + c + (prune G D).2)
+
+theorem seeds_sum_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (seeds : List V) (hnd : seeds.Nodup) :
+    (seeds.map (fun v => G.degree v + 1)).sum ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+  have h := List.sum_toFinset (fun v => G.degree v + 1) hnd
+  rw [← h]
+  exact sum_closed_le G seeds.toFinset
+
+/-- `_complete` takes at most `11 n + 10 m + 3` steps. -/
+theorem completeSeeds_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (seeds : List V) (hnd : seeds.Nodup) (D : Finset V) (c : ℕ)
+    (h : completeSeeds G seeds = (D, c)) :
+    c ≤ 11 * Fintype.card V + 10 * G.edgeFinset.card + 3 := by
+  unfold completeSeeds at h
+  rcases h1 : seedLoop G seeds (csInit G) with ⟨st1, a1⟩
+  rcases h2 : complRun G (Fintype.card V + 1) (toQueue st1) with ⟨D', b⟩
+  simp only [h1, h2, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨s1, s2, s3, s4⟩ := seedLoop_spec G seeds (csInit G) st1 a1 h1
+  have hsd := sum_degree_succ G
+  have hpf0 : pf G (csInit G).und = 2 * G.edgeFinset.card + Fintype.card V := by
+    show pf G Finset.univ = _
+    unfold pf
+    exact hsd
+  have hS := seeds_sum_le G seeds hnd
+  have hpf1 : pf G st1.und ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+    have h' := Finset.sum_le_sum_of_subset (f := fun w => G.degree w + 1)
+      (Finset.subset_univ st1.und)
+    unfold pf
+    omega
+  have hgb : ∀ v, st1.gain v ≤ G.degree v + 1 := fun v => s3 v
+  have hinvq : InvC (toQueue st1) := fun v _ => le_refl _
+  have hb := complRun_steps_le G _ (toQueue st1) D' b hinvq h2
+  have hpsi : psi (toQueue st1).lvl ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+    show ∑ v, st1.gain v ≤ _
+    have h' := Finset.sum_le_sum (s := (Finset.univ : Finset V)) (fun v _ => hgb v)
+    omega
+  have hqq : qq G (toQueue st1).lvl ≤ 2 * G.edgeFinset.card + 3 * Fintype.card V := by
+    show ∑ v, (if 1 ≤ st1.gain v then G.degree v + 3 else 0) ≤ _
+    have e : ∑ v : V, (G.degree v + 3) = (∑ v : V, (G.degree v + 1)) + ∑ v : V, 2 := by
+      rw [← Finset.sum_add_distrib]
+    have h' : ∑ v : V, (if 1 ≤ st1.gain v then G.degree v + 3 else 0) ≤
+        ∑ v : V, (G.degree v + 3) :=
+      Finset.sum_le_sum (fun v _ => by split_ifs <;> omega)
+    rw [e, Finset.sum_const, Finset.card_univ, smul_eq_mul] at h'
+    omega
+  have htop : (toQueue st1).top ≤ Fintype.card V := by
+    show (Finset.univ : Finset V).sup st1.gain ≤ _
+    refine Finset.sup_le (fun v _ => ?_)
+    have h3 := G.degree_lt_card_verts v
+    have h4 := hgb v
+    omega
+  have hpfq : pf G (toQueue st1).und = pf G st1.und := rfl
+  omega
+
+/-- `union_reprune` takes at most `(s + 16) n + 18 m + 3` steps for `s` candidates. -/
+theorem unionReprune_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (cands : List (Finset V)) :
+    (unionReprune G cands).2 ≤ cands.length * Fintype.card V + 16 * Fintype.card V +
+      18 * G.edgeFinset.card + 3 := by
+  unfold unionReprune
+  rcases hc : completeSeeds G (seedList cands) with ⟨D, c⟩
+  simp only
+  have hnd : (seedList cands).Nodup := by
+    unfold seedList
+    exact Finset.nodup_toList _
+  have h1 := completeSeeds_steps_le G _ hnd D c hc
+  have h2 := prune_steps_le G D
+  have hsum : (cands.map Finset.card).sum ≤ cands.length * Fintype.card V := by
+    have h := List.sum_le_length_nsmul (cands.map Finset.card) (Fintype.card V) (fun x hx => by
+      obtain ⟨c', _, rfl⟩ := List.mem_map.mp hx
+      exact Finset.card_le_univ c')
+    simpa using h
+  omega
+
+end Vega
+
+/-!
+# The pendant and isolated cascade as a metered program
+
+`_run_cascade` of `furones/tscc_ds_reduction.py` keeps a queue of vertices of `H`-degree at most one
+and a set `in_q` of the vertices that were ever queued. Popping `v`:
+
+* if `v` is no longer in `H` nothing happens;
+* if `v` has no neighbour, the neighbours of `v` in `G` are read and `v` is removed;
+* if `v` has one neighbour `u` and the domination guard holds, the neighbours of `v` in `G` are read,
+  `v` is removed and `u` is queued if its degree is now at most one;
+* otherwise `u` is forced: the neighbours of `u` are listed, each neighbour `w` of `u` is scanned for
+  a neighbour outside `N_H[u]` (the scan is limited by an allowance of `CASCADE_SCAN_FACTOR · (n + m)`
+  reads per call), `u`, `v` and the neighbours without an outside neighbour are removed, and the kept
+  neighbours of degree at most one are queued.
+
+The program is written for every domination guard and every choice of the neighbours that are kept:
+`Oracle` gives the guard and the choice of the kept neighbours from the whole state, so the bound holds
+for the choices of the Python. The steps are the entries read: `deg v + 1` for the guard, `deg_H u`
+for the list and again for the set, the reads of the scans (at most what is left of the allowance),
+`deg_H x + 1` for each removed vertex and one for each kept neighbour.
+
+The bound is by potential: the entries in the queue plus the vertices never queued, four times the sum
+of `deg x + 1` over the vertices of `H`, and the allowance left.
+-/
+
+namespace Vega
+
+open Finset
+
+structure Cas (V : Type*) where
+  alive : Finset V
+  queue : List V
+  inq : Finset V
+  budget : ℕ
+
+/-- The guard and the choice of the kept neighbours, from the whole state. -/
+structure Oracle (V : Type*) where
+  guarded : Cas V → V → Bool
+  keep : Cas V → V → V → Bool
+
+/-- The neighbours of `x` in `H`, the subgraph of `G` induced by `alive`. -/
+noncomputable def hn {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (alive : Finset V) (x : V) : Finset V :=
+  (G.neighborFinset x).filter (fun y => y ∈ alive)
+
+noncomputable def hd {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (alive : Finset V) (x : V) : ℕ :=
+  (hn G alive x).card
+
+theorem hd_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (alive : Finset V) (x : V) : hd G alive x ≤ G.degree x := by
+  unfold hd hn
+  rw [← SimpleGraph.card_neighborFinset_eq_degree]
+  exact Finset.card_filter_le _ _
+
+/-- The sum of `deg x + 1` over `alive`. -/
+noncomputable def aSum {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (alive : Finset V) : ℕ :=
+  ∑ x ∈ alive, (G.degree x + 1)
+
+/-- The entries in the queue plus the vertices never queued. -/
+noncomputable def casPhi {V : Type*} [DecidableEq V] [Fintype V] (st : Cas V) : ℕ :=
+  st.queue.length + (Finset.univ \ st.inq).card
+
+/-- Queueing `cands`: the ones not queued before are appended. -/
+noncomputable def enqNew {V : Type*} [DecidableEq V] (queue : List V) (inq cands : Finset V) :
+    List V × Finset V :=
+  (queue ++ (cands.filter (fun w => w ∉ inq)).toList, inq ∪ cands)
+
+theorem enqNew_phi {V : Type*} [DecidableEq V] [Fintype V] (queue : List V)
+    (inq cands : Finset V) :
+    (enqNew queue inq cands).1.length + (Finset.univ \ (enqNew queue inq cands).2).card =
+      queue.length + (Finset.univ \ inq).card := by
+  unfold enqNew
+  dsimp only
+  have hE : cands.filter (fun w => w ∉ inq) ⊆ Finset.univ \ inq := by
+    intro x hx
+    rw [Finset.mem_filter] at hx
+    rw [Finset.mem_sdiff]
+    exact ⟨Finset.mem_univ _, hx.2⟩
+  have hU : inq ∪ cands = inq ∪ cands.filter (fun w => w ∉ inq) := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_filter]
+    tauto
+  have hS : (Finset.univ : Finset V) \ (inq ∪ cands) =
+      (Finset.univ \ inq) \ cands.filter (fun w => w ∉ inq) := by
+    rw [hU]
+    ext x
+    simp only [Finset.mem_sdiff, Finset.mem_union, Finset.mem_univ, true_and]
+    tauto
+  have hc := Finset.card_sdiff_add_card_eq_card hE
+  rw [List.length_append, Finset.length_toList, hS]
+  omega
+
+/-- The guard holds: the neighbours of `v` in `G` are read, `v` is removed, and `u` is queued when its
+degree is at most one. -/
+noncomputable def guardStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Cas V) (v u : V) (q : List V) : Cas V × ℕ :=
+  ({ alive := st.alive.erase v,
+     queue := (enqNew q st.inq
+       (if u ∈ st.alive.erase v ∧ hd G (st.alive.erase v) u ≤ 1 then {u} else ∅)).1,
+     inq := (enqNew q st.inq
+       (if u ∈ st.alive.erase v ∧ hd G (st.alive.erase v) u ≤ 1 then {u} else ∅)).2,
+     budget := st.budget }, G.degree v + 4)
+
+theorem guardStep_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (st st' : Cas V) (v u : V) (q : List V) (a : ℕ)
+    (hv : v ∈ st.alive) (h : guardStep G st v u q = (st', a)) :
+    a + casPhi st' + 4 * aSum G st'.alive + st'.budget ≤
+      q.length + 1 + (Finset.univ \ st.inq).card + 4 * aSum G st.alive + st.budget := by
+  unfold guardStep at h
+  simp only [Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  have hp := enqNew_phi q st.inq
+    (if u ∈ st.alive.erase v ∧ hd G (st.alive.erase v) u ≤ 1 then {u} else ∅)
+  have hA : (G.degree v + 1) + ∑ x ∈ st.alive.erase v, (G.degree x + 1) = aSum G st.alive :=
+    Finset.add_sum_erase st.alive (fun x => G.degree x + 1) hv
+  unfold casPhi aSum at *
+  dsimp only
+  omega
+
+/-- The neighbours of `u` other than `v`. -/
+noncomputable def forceW {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Cas V) (u v : V) : Finset V :=
+  (hn G st.alive u).erase v
+
+/-- The neighbours that are kept. -/
+noncomputable def forceK {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) (st : Cas V) (u v : V) : Finset V :=
+  (forceW G st u v).filter (fun w => o.keep st u w = true)
+
+/-- The removed vertices: `u`, `v` and the neighbours that are not kept. -/
+noncomputable def forceR {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) (st : Cas V) (u v : V) : Finset V :=
+  insert u (insert v ((forceW G st u v).filter (fun w => ¬ (o.keep st u w = true))))
+
+/-- The reads of the scans: what the scans would read, limited by the allowance. -/
+noncomputable def forceC {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (st : Cas V) (u v : V) : ℕ :=
+  min st.budget (∑ w ∈ forceW G st u v, hd G st.alive w)
+
+/-- The kept neighbours that are queued: those that are left with degree at most one. -/
+noncomputable def forceCands {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) (st : Cas V) (u v : V) : Finset V :=
+  (forceK G o st u v).filter (fun w => w ∈ st.alive \ forceR G o st u v ∧
+    hd G (st.alive \ forceR G o st u v) w ≤ 1)
+
+/-- `u` is forced. -/
+noncomputable def forceStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) (st : Cas V) (v u : V) (q : List V) : Cas V × ℕ :=
+  ({ alive := st.alive \ forceR G o st u v,
+     queue := (enqNew q st.inq (forceCands G o st u v)).1,
+     inq := (enqNew q st.inq (forceCands G o st u v)).2,
+     budget := st.budget - forceC G st u v },
+   1 + (G.degree v + 1) + 2 * (hd G st.alive u + 1) + forceC G st u v +
+     ∑ x ∈ forceR G o st u v, (hd G st.alive x + 1) + (forceK G o st u v).card)
+
+theorem forceStep_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (o : Oracle V) (st st' : Cas V) (v u : V) (q : List V) (a : ℕ)
+    (hv : v ∈ st.alive) (hu : u ∈ hn G st.alive v) (h : forceStep G o st v u q = (st', a)) :
+    a + casPhi st' + 4 * aSum G st'.alive + st'.budget ≤
+      q.length + 1 + (Finset.univ \ st.inq).card + 4 * aSum G st.alive + st.budget := by
+  unfold forceStep at h
+  simp only [Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  have hu' : G.Adj v u ∧ u ∈ st.alive := by
+    unfold hn at hu
+    rw [Finset.mem_filter, SimpleGraph.mem_neighborFinset] at hu
+    exact hu
+  have huv : u ≠ v := fun h => G.ne_of_adj hu'.1 h.symm
+  have hWsub : forceW G st u v ⊆ st.alive := by
+    intro x hx
+    unfold forceW hn at hx
+    rw [Finset.mem_erase, Finset.mem_filter] at hx
+    exact hx.2.2
+  have hRsub : forceR G o st u v ⊆ st.alive := by
+    intro x hx
+    unfold forceR at hx
+    rw [Finset.mem_insert, Finset.mem_insert, Finset.mem_filter] at hx
+    rcases hx with hx | hx | hx
+    · rw [hx]
+      exact hu'.2
+    · rw [hx]
+      exact hv
+    · exact hWsub hx.1
+  have hvX : v ∉ (forceW G st u v).filter (fun w => ¬ (o.keep st u w = true)) := by
+    intro h
+    have h1 := (Finset.mem_filter.mp h).1
+    unfold forceW at h1
+    exact (Finset.mem_erase.mp h1).1 rfl
+  have huX : u ∉ insert v ((forceW G st u v).filter (fun w => ¬ (o.keep st u w = true))) := by
+    intro h
+    rw [Finset.mem_insert] at h
+    rcases h with h | h
+    · exact huv h
+    · have h1 := (Finset.mem_filter.mp h).1
+      unfold forceW hn at h1
+      rw [Finset.mem_erase, Finset.mem_filter, SimpleGraph.mem_neighborFinset] at h1
+      exact G.irrefl h1.2.1
+  have hsd := Finset.sum_sdiff hRsub (f := fun x => G.degree x + 1)
+  have hRdeg : (G.degree u + 1) + (G.degree v + 1) ≤ ∑ x ∈ forceR G o st u v, (G.degree x + 1) := by
+    unfold forceR
+    rw [Finset.sum_insert huX, Finset.sum_insert hvX]
+    omega
+  have hRhd : ∑ x ∈ forceR G o st u v, (hd G st.alive x + 1) ≤
+      ∑ x ∈ forceR G o st u v, (G.degree x + 1) :=
+    Finset.sum_le_sum (fun x _ => by
+      have := hd_le G st.alive x
+      omega)
+  have hK : (forceK G o st u v).card ≤ hd G st.alive u := by
+    calc (forceK G o st u v).card ≤ (forceW G st u v).card :=
+          Finset.card_le_card (Finset.filter_subset _ _)
+      _ ≤ (hn G st.alive u).card := Finset.card_erase_le
+      _ = hd G st.alive u := rfl
+  have hdu := hd_le G st.alive u
+  have hC : forceC G st u v ≤ st.budget := Nat.min_le_left _ _
+  have hp := enqNew_phi q st.inq (forceCands G o st u v)
+  unfold casPhi aSum at *
+  dsimp only
+  omega
+
+/-- One pop. -/
+noncomputable def cascStep {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) (st : Cas V) (v : V) (q : List V) : Cas V × ℕ :=
+  if v ∉ st.alive then ({ st with queue := q }, 1)
+  else if hd G st.alive v = 0 then
+    ({ st with queue := q, alive := st.alive.erase v }, G.degree v + 3)
+  else if 2 ≤ hd G st.alive v then ({ st with queue := q }, 1)
+  else if hne : (hn G st.alive v).Nonempty then
+    (if o.guarded st v = true then guardStep G st v hne.choose q
+     else forceStep G o st v hne.choose q)
+  else ({ st with queue := q }, 1)
+
+theorem cascStep_spec {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (o : Oracle V) (st st' : Cas V) (v : V) (q : List V) (a : ℕ)
+    (h : cascStep G o st v q = (st', a)) :
+    a + casPhi st' + 4 * aSum G st'.alive + st'.budget ≤
+      q.length + 1 + (Finset.univ \ st.inq).card + 4 * aSum G st.alive + st.budget := by
+  unfold cascStep at h
+  by_cases h1 : v ∉ st.alive
+  · rw [ite_eq_left h1] at h
+    simp only [Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    unfold casPhi
+    dsimp only
+    omega
+  · rw [ite_eq_right h1] at h
+    have hv : v ∈ st.alive := not_not.mp h1
+    by_cases h2 : hd G st.alive v = 0
+    · rw [ite_eq_left h2] at h
+      simp only [Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have hA : (G.degree v + 1) + ∑ x ∈ st.alive.erase v, (G.degree x + 1) = aSum G st.alive :=
+        Finset.add_sum_erase st.alive (fun x => G.degree x + 1) hv
+      unfold casPhi aSum at *
+      dsimp only
+      omega
+    · rw [ite_eq_right h2] at h
+      by_cases h3 : 2 ≤ hd G st.alive v
+      · rw [ite_eq_left h3] at h
+        simp only [Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        unfold casPhi
+        dsimp only
+        omega
+      · rw [ite_eq_right h3] at h
+        by_cases h4 : (hn G st.alive v).Nonempty
+        · rw [dite_eq_left h4] at h
+          by_cases h5 : o.guarded st v = true
+          · rw [ite_eq_left h5] at h
+            exact guardStep_spec G st st' v _ q a hv h
+          · rw [ite_eq_right h5] at h
+            exact forceStep_spec G o st st' v _ q a hv h4.choose_spec h
+        · rw [dite_eq_right h4] at h
+          simp only [Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          unfold casPhi
+          dsimp only
+          omega
+
+/-- The loop, with fuel. -/
+noncomputable def cascRun {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) [DecidableRel G.Adj]
+    (o : Oracle V) : ℕ → Cas V → Cas V × ℕ
+  | 0, st => (st, 0)
+  | f + 1, st =>
+    match st.queue with
+    | [] => (st, 1)
+    | v :: q =>
+      match cascStep G o st v q with
+      | (st', a) =>
+        match cascRun G o f st' with
+        | (st'', b) => (st'', a + b)
+
+/-- The loop takes at most `casPhi + 4 · aSum + budget + 1` steps. -/
+theorem cascRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (o : Oracle V) :
+    ∀ (f : ℕ) (st st' : Cas V) (b : ℕ), cascRun G o f st = (st', b) →
+      b ≤ casPhi st + 4 * aSum G st.alive + st.budget + 1 := by
+  intro f
+  induction f with
+  | zero =>
+    intro st st' b h
+    simp only [cascRun, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    omega
+  | succ f ih =>
+    intro st st' b h
+    simp only [cascRun] at h
+    rcases hq : st.queue with _ | ⟨v, q⟩
+    · simp only [hq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      omega
+    · simp only [hq] at h
+      rcases hs : cascStep G o st v q with ⟨s1, a1⟩
+      rcases hr : cascRun G o f s1 with ⟨s2, b2⟩
+      simp only [hs, hr, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have h1 := cascStep_spec G o st s1 v q a1 hs
+      have h2 := ih s1 s2 b2 hr
+      have h3 : casPhi st = q.length + 1 + (Finset.univ \ st.inq).card := by
+        unfold casPhi
+        rw [hq]
+        simp only [List.length_cons]
+      omega
+
+/-- The cascade, from a state whose queue is a sublist of the queued set and whose allowance is at
+most `8 (n + m)`, takes at most `13 n + 16 m + 1` steps. -/
+theorem cascade_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] (o : Oracle V) (f : ℕ) (st st' : Cas V) (b : ℕ)
+    (hq : st.queue.length ≤ st.inq.card)
+    (hb : st.budget ≤ 8 * (Fintype.card V + G.edgeFinset.card))
+    (h : cascRun G o f st = (st', b)) :
+    b ≤ 13 * Fintype.card V + 16 * G.edgeFinset.card + 1 := by
+  have h1 := cascRun_steps_le G o f st st' b h
+  have h2 : casPhi st ≤ Fintype.card V := by
+    unfold casPhi
+    rw [Finset.card_univ_sdiff]
+    have := Finset.card_le_univ st.inq
+    omega
+  have h3 : aSum G st.alive ≤ 2 * G.edgeFinset.card + Fintype.card V := by
+    unfold aSum
+    have h' := Finset.sum_le_sum_of_subset (f := fun x => G.degree x + 1)
+      (Finset.subset_univ st.alive)
+    have h'' := sum_degree_succ G
+    omega
+  omega
+
+end Vega
+
+/-!
+# The steps of the whole of Furones, over the programs
+
+The strategies that are written as metered programs enter with the steps their program takes
+(`reverseDelete`, `closedDegree`, `maxCoverage`, `lowDegreeWitness`, `mediumDegreeWitness`,
+`ownerWitness`, `spanningForestSteps`, `bipartitePass`, `fourSeeds`, `unionReprune`, the cascade).
+`baker_ptas` enters with the cited bound of Baker, the other passes of `baker_tscc`, the
+construction of the auxiliary graph, the `record` of each candidate and the two swap searches enter
+as before.
+-/
+
+namespace Vega
+
+/-- The steps of the whole of Furones are linear in `n + m`, for every graph and every resolution
+of the choices of the programs (the order inside a bucket, the guard and the kept neighbour of the
+cascade, the sets of the dynamic program, the states of the swap searches).
+The constant is `8 (s₁ + 4) + 8 (s₂ + 4) + s + 8 c + 1600`, for `s₁` and `s₂` seeds of the two
+guided families, `s` candidates of `union_reprune` and the constant `c` of the cited bound of Baker.
+-/
+theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (X : Finset V) (seeds₁ seeds₂ : List (Finset V))
+    (D₁ D₂ : Finset V → Finset V) (D : Finset V) (pos pos₁ pos₂ : V → ℕ)
+    (r₁ r₂ r₃ r₄ : RDMode) [DecidableRel (forestGraph G).Adj] (S : Finset V)
+    (cands : List (Finset V))
+    (bakerSteps : ℕ → ℕ → ℕ) (c nK : ℕ) (hB : BakerSteps bakerSteps c)
+    (hK : nK ≤ Fintype.card V)
+    (o : Oracle V) (f : ℕ) (st st' : Cas V) (b : ℕ)
+    (hq : st.queue.length ≤ st.inq.card)
+    (hb : st.budget ≤ 8 * (Fintype.card V + G.edgeFinset.card))
+    (hr : cascRun G o f st = (st', b))
+    (go₁ go₂ : Fin 4 → ℕ → Bool) (st₁ st₂ : Fin 4 → ℕ → IterState V) (fuel₁ fuel₂ : Fin 4 → ℕ) :
+    (∑ I ∈ guidedFamily X seeds₁, pyChoiceSteps G X I (D₁ I)) +
+      (∑ I ∈ guidedFamily X seeds₂, pyChoiceSteps G X I (D₂ I)) +
+      ((reverseDelete G r₁).2 + (reverseDelete G r₂).2 + (reverseDelete G r₃).2 +
+        (reverseDelete G r₄).2 + (closedDegree G).2 + (maxCoverage G).2 +
+        (lowDegreeWitness G).2 + (mediumDegreeWitness G).2 +
+        (ownerWitness G pos₁ OwnerMode.late).2 + (ownerWitness G pos₂ OwnerMode.early).2 +
+        spanningForestSteps G (forestGraph G) S + (bipartitePass G).2 + (fourSeeds G).2 +
+        (unionReprune G cands).2 + (b + Fintype.card V)) +
+      (opsSteps G (withRecord (bakerOps D) D) + bakerSteps nK 1 +
+        opsSteps G (auxiliaryOps D) + 19 * opsSteps G (recordOps D)) +
+      auxGraphSteps G pos + callWork G go₁ st₁ fuel₁ + callWork G go₂ st₂ fuel₂ ≤
+    (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + cands.length + 8 * c + 1600) *
+      (Fintype.card V + G.edgeFinset.card) := by
+  have hn : 1 ≤ Fintype.card V := Fintype.card_pos
+  have hc : ∀ s : ℕ, (s + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card) ≤
+      8 * (s + 4) * (Fintype.card V + G.edgeFinset.card) := by
+    intro s
+    calc (s + 4) * (4 * Fintype.card V + 8 * G.edgeFinset.card)
+        ≤ (s + 4) * (8 * (Fintype.card V + G.edgeFinset.card)) :=
+          Nat.mul_le_mul_left _ (by omega)
+      _ = 8 * (s + 4) * (Fintype.card V + G.edgeFinset.card) := by ring
+  have h1 := (pyChoiceSteps_total G X seeds₁ D₁).trans (hc seeds₁.length)
+  have h2 := (pyChoiceSteps_total G X seeds₂ D₂).trans (hc seeds₂.length)
+  have p1 := reverseDelete_steps_le G r₁
+  have p2 := reverseDelete_steps_le G r₂
+  have p3 := reverseDelete_steps_le G r₃
+  have p4 := reverseDelete_steps_le G r₄
+  have p5 := closedDegree_steps_le G
+  have p6 := maxCoverage_steps_le G
+  have p7 := lowDegreeWitness_steps_le G
+  have p8 := mediumDegreeWitness_steps_le G
+  have p9 := ownerWitness_steps_le G pos₁ OwnerMode.late
+  have p10 := ownerWitness_steps_le G pos₂ OwnerMode.early
+  have p11 := spanningForest_forest_steps_le G S
+  have p12 := bipartitePass_steps_le G
+  have p13 := fourSeeds_steps_le G
+  have p14 := unionReprune_steps_le G cands
+  have p15 := cascade_steps_le G o f st st' b hq hb hr
+  have q1 := bakerStrategy_steps_le G D bakerSteps c nK hB hK
+  have q2 := auxiliary_steps_le G D
+  have q3 := opsSteps_le_of_length G (recordOps D) 7 (by rw [recordOps_length])
+  have q4 := auxGraphSteps_le G pos
+  have q5 := callWork_le G go₁ st₁ fuel₁
+  have q6 := callWork_le G go₂ st₂ fuel₂
+  have e : (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + cands.length + 8 * c + 1600) *
+      (Fintype.card V + G.edgeFinset.card) =
+      8 * (seeds₁.length + 4) * (Fintype.card V + G.edgeFinset.card) +
+      8 * (seeds₂.length + 4) * (Fintype.card V + G.edgeFinset.card) +
+      cands.length * (Fintype.card V + G.edgeFinset.card) +
+      c * (8 * (Fintype.card V + G.edgeFinset.card)) +
+      1600 * (Fintype.card V + G.edgeFinset.card) := by ring
+  have hu : cands.length * Fintype.card V ≤ cands.length * (Fintype.card V + G.edgeFinset.card) :=
+    Nat.mul_le_mul_left _ (Nat.le_add_right _ _)
+  have hb8 : c * (8 ^ 1 * 1 * Fintype.card V) ≤ c * (8 * (Fintype.card V + G.edgeFinset.card)) := by
+    apply Nat.mul_le_mul_left
+    omega
+  rw [e]
+  omega
+
 end Vega
 
 /-!
@@ -4525,5 +7871,34 @@ theorem dp_minimum {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V) (
 theorem dp_calls {V : Type*} [DecidableEq V] (G : SimpleGraph V) (X : Finset V) (F : RF V)
     (hF : IsRooted G X F) : F.calls = 2 * F.verts.card + 1 := by
   exact Vega.dp_calls G X F hF
+
+/-- Theorem `thm:portfolio`, item 3, from the programs: the steps of the whole of Furones are linear in `n + m`. The strategies written as programs enter with the steps of their programs (`reverseDelete`, `closedDegree`, `maxCoverage`, `lowDegreeWitness`, `mediumDegreeWitness`, `ownerWitness`, `spanningForestSteps` on the forest `forestGraph G`, `bipartitePass`, `fourSeeds`, `unionReprune` and the pendant and isolated cascade `cascRun`), `baker_ptas` with the cited bound of Baker, the other passes, the auxiliary graph and the two swap searches as in `Vega.StrategyOps` and `Vega.SwapSteps`. -/
+theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempty V]
+    (G : SimpleGraph V) [DecidableRel G.Adj] (X : Finset V) (seeds₁ seeds₂ : List (Finset V))
+    (D₁ D₂ : Finset V → Finset V) (D : Finset V) (pos pos₁ pos₂ : V → ℕ)
+    (r₁ r₂ r₃ r₄ : RDMode) [DecidableRel (forestGraph G).Adj] (S : Finset V)
+    (cands : List (Finset V))
+    (bakerSteps : ℕ → ℕ → ℕ) (c nK : ℕ) (hB : BakerSteps bakerSteps c)
+    (hK : nK ≤ Fintype.card V)
+    (o : Oracle V) (f : ℕ) (st st' : Cas V) (b : ℕ)
+    (hq : st.queue.length ≤ st.inq.card)
+    (hb : st.budget ≤ 8 * (Fintype.card V + G.edgeFinset.card))
+    (hr : cascRun G o f st = (st', b))
+    (go₁ go₂ : Fin 4 → ℕ → Bool) (st₁ st₂ : Fin 4 → ℕ → IterState V) (fuel₁ fuel₂ : Fin 4 → ℕ) :
+    (∑ I ∈ guidedFamily X seeds₁, pyChoiceSteps G X I (D₁ I)) +
+      (∑ I ∈ guidedFamily X seeds₂, pyChoiceSteps G X I (D₂ I)) +
+      ((reverseDelete G r₁).2 + (reverseDelete G r₂).2 + (reverseDelete G r₃).2 +
+        (reverseDelete G r₄).2 + (closedDegree G).2 + (maxCoverage G).2 +
+        (lowDegreeWitness G).2 + (mediumDegreeWitness G).2 +
+        (ownerWitness G pos₁ OwnerMode.late).2 + (ownerWitness G pos₂ OwnerMode.early).2 +
+        spanningForestSteps G (forestGraph G) S + (bipartitePass G).2 + (fourSeeds G).2 +
+        (unionReprune G cands).2 + (b + Fintype.card V)) +
+      (opsSteps G (withRecord (bakerOps D) D) + bakerSteps nK 1 +
+        opsSteps G (auxiliaryOps D) + 19 * opsSteps G (recordOps D)) +
+      auxGraphSteps G pos + callWork G go₁ st₁ fuel₁ + callWork G go₂ st₂ fuel₂ ≤
+    (8 * (seeds₁.length + 4) + 8 * (seeds₂.length + 4) + cands.length + 8 * c + 1600) *
+      (Fintype.card V + G.edgeFinset.card) := by
+  exact Vega.furones_programs_linear G X seeds₁ seeds₂ D₁ D₂ D pos pos₁ pos₂ r₁ r₂ r₃ r₄ S cands
+    bakerSteps c nK hB hK o f st st' b hq hb hr go₁ go₂ st₁ st₂ fuel₁ fuel₂
 
 end Vega.Public

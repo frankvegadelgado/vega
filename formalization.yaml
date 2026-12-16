@@ -55,7 +55,7 @@ main_result:
   name: c0_additive
   paper_theorem: thm:additive
   statement: For a finite simple graph G and a set X of vertices, the output T of c0 for a family K of choices of the part I of the solution inside X (T is the smallest of the sets I union D union P over I in K, D a smallest set of vertices outside X dominating the vertices outside X that I does not dominate, P the vertices of X dominated by neither I nor D) is a dominating set (c0_isDominating). When X is in K, |T| <= |C| + |X| for every dominating set C (c0_additive), |T| <= (1 + eps)|C| when |X| <= eps|C| (c0_one_plus_eps, c0_ratio). When C inter X is in K, |T| <= |C| + |X minus (C inter X)| (c0_guided). When X is empty, |T| <= |C| (c0_forest_optimal). A dominating set S no larger than T, such as the Furones output, has the same bounds (furones_additive, furones_guided, furones_one_plus_eps, furones_forest_optimal).
-  lean_modules: [Vega.Basic, Vega.Modulator, Vega.C0, Vega.Furones, Vega.Checks, Vega.Sqrt, Vega.Padded, Vega.Guided, Vega.Strategy, Vega.Refined, Vega.PySteps, Vega.Portfolio, Vega.TreeDP, Vega.Costs, Vega.Roots, Vega.Hardness, Vega.Peeling, Vega.Twins, Vega.Treewidth, Vega.PadGraph, Vega.CitedResults]
+  lean_modules: [Vega.Basic, Vega.Modulator, Vega.C0, Vega.Furones, Vega.Checks, Vega.Sqrt, Vega.Padded, Vega.Guided, Vega.Strategy, Vega.Refined, Vega.PySteps, Vega.Portfolio, Vega.StrategySteps, Vega.SwapSteps, Vega.StrategyOps, Vega.Metered, Vega.MeteredSweeps, Vega.MeteredBfs, Vega.MeteredBaker, Vega.MeteredForest, Vega.MeteredSeeds, Vega.MeteredCover, Vega.MeteredReprune, Vega.MeteredCascade, Vega.Linear, Vega.TreeDP, Vega.Costs, Vega.Roots, Vega.Hardness, Vega.Peeling, Vega.Twins, Vega.Treewidth, Vega.PadGraph, Vega.CitedResults]
   cited_not_formalized: [NP-hardness and the (1 - eps) ln n inapproximability of the minimum dominating set, the SETH lower bound in the treewidth]
 
 modules:
@@ -144,6 +144,71 @@ modules:
     status: formalized_from_hypotheses
     notes: "IsPortfolioOutput, portfolio_dominating, portfolio_le_each, portfolio_exposed, portfolio_exact and portfolio_steps_linear (the linear bounds of the strategies other than c0 are hypotheses, measured by furones/steps.py)."
 
+  - name: Vega.StrategySteps
+    path: Vega/StrategySteps.lean
+    status: formalized
+    notes: "Op, opCost, opsSteps, opsSteps_le (a list of operations takes at most its length times (n + 2m) steps), capped_work_le, swap_steps_le and portfolio_steps_proved."
+
+  - name: Vega.SwapSteps
+    path: Vega/SwapSteps.lean
+    status: formalized
+    notes: "searchWork, searchWork_le, IterState, flipCost, iterCost, iterCost_le, callWork and callWork_le (a call of the bounded swap search takes at most 310 (n + m) steps for every sequence of states and every way of stopping its loops)."
+
+  - name: Vega.StrategyOps
+    path: Vega/StrategyOps.lean
+    status: formalized
+    notes: "The list of operations of each strategy and of record, pipelineOps, the bound of each, pipelineOps_length_le, auxNodes, auxEdges, auxGraphSteps_le (312 m) and furones_steps_linear."
+
+  - name: Vega.Metered
+    path: Vega/Metered.lean
+    status: formalized
+    notes: "runLoop, runLoop_steps_le, prune, prune_steps_le (4 (n + 2m)), reverseDelete, reverseDelete_steps_le (9n + 8m), closedDegree and closedDegree_steps_le (10n + 12m)."
+
+  - name: Vega.MeteredSweeps
+    path: Vega/MeteredSweeps.lean
+    status: formalized
+    notes: "lowDegreeWitness_steps_le (14n + 14m), mediumDegreeWitness_steps_le (17n + 14m) and ownerWitness_steps_le (18n + 14m, every numbering and both orders)."
+
+  - name: Vega.MeteredBfs
+    path: Vega/MeteredBfs.lean
+    status: formalized
+    notes: "bfsAll, bfsAll_steps_le (2m + 2n), degreeFirstForest, degreeFirstForest_steps_le (8n + 2m), bipartitePass and bipartitePass_steps_le (7n + 2m)."
+
+  - name: Vega.MeteredBaker
+    path: Vega/MeteredBaker.lean
+    status: formalized_from_hypotheses
+    notes: "bakerStrategy_steps_le (26 (n + 2m) for the passes other than baker_ptas; baker_ptas takes the steps of the cited bound BakerSteps)."
+
+  - name: Vega.MeteredForest
+    path: Vega/MeteredForest.lean
+    status: formalized
+    notes: "treeDpSteps_le (8n + 2m), degreeFirstForest_edges, forestGraph_le (the forest is a subgraph of G), spanningForestSteps_le and spanningForest_forest_steps_le (27n + 14m)."
+
+  - name: Vega.MeteredSeeds
+    path: Vega/MeteredSeeds.lean
+    status: formalized
+    notes: "fourSeeds and fourSeeds_steps_le (112n + 136m + 20)."
+
+  - name: Vega.MeteredCover
+    path: Vega/MeteredCover.lean
+    status: formalized
+    notes: "maxCoverage and maxCoverage_steps_le (18n + 18m + 3)."
+
+  - name: Vega.MeteredReprune
+    path: Vega/MeteredReprune.lean
+    status: formalized
+    notes: "unionReprune and unionReprune_steps_le ((s + 16) n + 18m + 3 for s candidates)."
+
+  - name: Vega.MeteredCascade
+    path: Vega/MeteredCascade.lean
+    status: formalized
+    notes: "Oracle, cascRun and cascade_steps_le (13n + 16m + 1 for every oracle, with a scan allowance of 8 (n + m))."
+
+  - name: Vega.Linear
+    path: Vega/Linear.lean
+    status: formalized_from_hypotheses
+    notes: "furones_programs_linear (the steps of the whole pipeline are at most (8 (s1 + 4) + 8 (s2 + 4) + s + 8c + 1600) (n + m); the bound of baker_ptas is the hypothesis BakerSteps)."
+
   - name: Vega.Twins
     path: Vega/Twins.lean
     status: formalized
@@ -162,9 +227,10 @@ modules:
   - name: Vega.CitedResults
     path: Vega/CitedResults.lean
     status: formalized_from_hypotheses
-    notes: "DominatingSetNPHard, DinurSteurer, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them."
+    notes: "DominatingSetNPHard, DinurSteurer, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them; BakerSteps (the steps of baker_ptas) is the hypothesis of Vega.MeteredBaker and Vega.Linear."
 
 unformalized_in_lean:
-  - The linear bounds on the steps of the strategies other than c0 (hypotheses of Vega.Portfolio, measured by furones/steps.py)
+  - That the Python code of a strategy is the program or the list of operations that Lean defines for it (read from the code and measured by furones/steps.py)
+  - The steps of baker_ptas (the cited bound BakerSteps is a hypothesis), and the construction of the auxiliary graph, whose steps are a list of operations
   - The proofs of the cited results (NP-hardness, Dinur-Steurer, SETH lower bound, the 3^tw and 2-approximation algorithms, the equivalence of tree decompositions and elimination orderings), which are hypotheses in Vega.CitedResults
   - Running times as such (only numbers of steps are proved, and expected times from the hypothesis ExpectedLinearTime)
