@@ -119,7 +119,9 @@ proof = gb[gf['valStart']['offset']:gf['declEnd']['offset']].decode()
 assert stmt.lstrip().startswith('theorem ' + GOAL_SHORT), stmt[:60]
 stmt_body = stmt.strip()[len('theorem ' + GOAL_SHORT):]
 # opens in effect at the goal in the source
-opens = [l.strip() for l in gb.decode().split('\n') if l.startswith('open ')]
+opens = [f'open {GOAL_MODULE}']
+opens.extend(l.strip() for l in gb.decode().split('\n')
+             if l.startswith('open ') and l.strip() not in opens)
 print('opens at goal:', opens)
 preamble = 'import Mathlib\nimport Definitions.Def_' + DEF_NAME + '\n' + '\n'.join(opens)
 formal = 'theorem ' + THM_NAME + stmt_body.rstrip() + ' := by sorry\n'

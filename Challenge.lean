@@ -4265,6 +4265,26 @@ most `c 8^k k n` elementary steps, for a constant `c`; `bakerSteps n k` stands f
 def BakerSteps (bakerSteps : ℕ → ℕ → ℕ) (c : ℕ) : Prop :=
   ∀ n k : ℕ, bakerSteps n k ≤ c * (8 ^ k * k * n)
 
+/-- A gap instance asks for domination within the budget versus above twice the budget. -/
+structure GapDSInstance where
+  n : ℕ
+  graph : SimpleGraph (Fin n)
+  budget : ℕ
+
+def GapDSInstance.Yes (p : GapDSInstance) : Prop :=
+  ∃ C, IsDominating p.graph C ∧ C.card ≤ p.budget
+
+def GapDSInstance.No (p : GapDSInstance) : Prop :=
+  ∀ C, IsDominating p.graph C → 2 * p.budget < C.card
+
+abbrev GapDSDecider := GapDSInstance → Bool
+
+/-- Published constant-gap hardness of Dominating Set. A polynomial-time distinguisher
+between the two cases implies P = NP. For a gap larger than two, see Chlebík and Chlebíková
+(Information and Computation 206(11), 2008, 1264–1275), Theorem 3 and its gap reduction.
+https://doi.org/10.1016/j.ic.2008.07.003 -/
+def GapDSHard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) : Prop :=
+  (∃ A, PolyTime A ∧ ∀ p, (p.Yes → A p = true) ∧ (p.No → A p = false)) → PEqNP
 end Vega
 
 /-!
@@ -7602,42 +7622,6 @@ theorem furones_programs_linear {V : Type*} [DecidableEq V] [Fintype V] [Nonempt
 
 end Vega
 
-/-!
-# The main theorem: a Furones better than `2` on cover graphs implies `P = NP`
-
-`thm_main` combines the NP-hardness of approximating the vertex cover within a factor below `2`
-with the algorithm Furones as formalized in this repository.
-
-* The cover graph `coverGraph G` of a graph `G` has the vertices of `G` and one vertex for each
-  edge `e` of `G`, adjacent to the two ends of `e`; the edges of `G` are kept. `IsCoverGraph H`
-  states that `H` is such a graph, for a graph without isolated vertices, up to a renumbering of
-  the vertices.
-* Proved here: a vertex cover of a graph without isolated vertices gives a dominating set of its
-  cover graph of the same size (`cover_isDominating`), and a dominating set of the cover graph
-  gives a vertex cover of the graph of at most the same size (`toCover_isVertexCover`,
-  `toCover_card`); hence the minimum dominating sets of `coverGraph G` and the minimum vertex
-  covers of `G` have the same size. The transport of an algorithm on the graphs on `Fin m` to an
-  algorithm on the graphs on `Fin n` through these maps is `coverAlg`, and
-  `ugCoverHard_of` derives the hardness of the dominating set on cover graphs from the hardness of
-  the vertex cover.
-* Cited: `VertexCoverHard`: unless `P = NP`, no polynomial-time algorithm returns a vertex cover of
-  at most `2 - ε` times the minimum for any fixed `ε > 0`. It is proved by OpenAI, *The
-  Factor-Two Hardness Threshold for Vertex Cover* (2026), with a formalization in Lean, and
-  follows from the Unique Games Conjecture [Khot and Regev, *Vertex cover might be hard to
-  approximate to within `2 - ε`*, J. Comput. System Sci. 74 (2008) 335--349], which OpenAI proves
-  in *The Unique Games Theorem* (2026); see https://github.com/openai/math and Moshkovitz, ECCC
-  report TR26-353. `CoverClosed`: the map `A ↦ coverAlg A` sends polynomial-time algorithms to
-  polynomial-time algorithms (the cover graph and the set of vertices of an edge set are
-  computed in polynomial time). The classes of polynomial-time algorithms and the proposition
-  `P = NP` are parameters, as in `Vega.CitedResults`.
-* The algorithm Furones is a function `F : DSAlg` whose output on every graph is the output of the
-  portfolio of `Vega.Portfolio` for some list of candidate sets (`IsPortfolioOutput`);
-  `Vega.Linear` (`furones_programs_linear`) proves that the steps of its programs are linear in the
-  number of vertices and edges.
-
-The condition of the theorem is that, from some number of vertices on, the output of Furones on
-the cover graphs has at most `2 - ε` times the vertices of every dominating set.
--/
 
 namespace Vega
 
@@ -7856,7 +7840,7 @@ theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop)
 runs in polynomial time, and that for some `ε > 0` and from some number `m0` of vertices on, its
 output on the cover graphs has at most `2 - ε` times the vertices of every dominating set. Then
 `P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
-theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
+theorem thm_cover_ratio (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
     (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
     (F : DSAlg) (hpoly : PolyTime F)
     (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
@@ -7876,7 +7860,7 @@ end Vega
 /-!
 # The construction of the cover graph as a metered program
 
-`Vega.Main` takes the polynomial running time of the algorithm `coverAlg A` as the hypothesis
+`Vega.CoverReduction` takes the polynomial running time of the algorithm `coverAlg A` as the hypothesis
 `CoverClosed`. This module proves what it rests on, in the model of `Vega.Metered` (the loops of
 the program are folds over lists, each iteration reports the steps it takes):
 
@@ -7895,7 +7879,7 @@ What is cited is the model of running time, as in `Vega.CitedResults`: `RunsIn A
 takes the steps of the construction, of the numbering and of the replacement of the output
 (`coverStepBound`) plus the steps of `A` on the cover graph, which has at most `n + n ^ 2` vertices.
 From it `coverClosed_of` proves `CoverClosed` for the polynomial-time algorithms, and
-`thm_main_timed` states `thm_main` with the running time of `F` and of `coverAlg A` given by
+`thm_main_timed` states `thm_cover_ratio` with the running time of `F` and of `coverAlg A` given by
 `RunsIn`.
 -/
 
@@ -8089,7 +8073,7 @@ def CoverCompose (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg �
   ∀ (A : DSAlg) (T : ℕ → ℕ), Monotone T → RunsIn A T →
     RunsInVC (coverAlg A) (fun n => coverStepBound n + T (n + n * n))
 
-/-- The cited closure of `Vega.Main` follows for the polynomial-time algorithms. -/
+/-- The cited closure of `Vega.CoverReduction` follows for the polynomial-time algorithms. -/
 theorem coverClosed_of (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
     (hc : CoverCompose RunsIn RunsInVC) : CoverClosed (PolyOf RunsInVC) (PolyOf RunsIn) := by
   rintro A ⟨T, hm, hp, hr⟩
@@ -8106,7 +8090,7 @@ theorem thm_main_timed (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : V
       IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
         ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
     PEqNP :=
-  thm_main (PolyOf RunsIn) (PolyOf RunsInVC) PEqNP hVC (coverClosed_of RunsIn RunsInVC hcl) F
+  thm_cover_ratio (PolyOf RunsIn) (PolyOf RunsInVC) PEqNP hVC (coverClosed_of RunsIn RunsInVC hcl) F
     hpoly hF hratio
 
 end Vega
@@ -8932,7 +8916,7 @@ theorem selectVertex_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGrap
       · exact Or.inr (Or.inl h)
   rw [c1', e1, e4, e3, e2]
   generalize (x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) = P
-  generalize x ∈ cn G s = Q
+  generalize (x ∈ cn G s) = Q
   by_cases hP : P <;> by_cases hQ : Q <;> simp [hP, hQ]
 
 theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
@@ -9050,7 +9034,7 @@ end Vega
 /-!
 # Furones as a Lean algorithm, and the main theorem for it
 
-`Vega.Main` states `thm_main` for an arbitrary algorithm `F` that returns the output of a portfolio.
+`Vega.CoverReduction` states `thm_cover_ratio` for an arbitrary algorithm `F` that returns the output of a portfolio.
 This module defines the algorithm: `furonesAlg` runs the strategies that `Vega.Metered*` write as
 programs that return a set (`reverseDelete` in its four modes, `closedDegree`, `maxCoverage`,
 `lowDegreeWitness` and `mediumDegreeWitness`) and returns the smallest of the eight sets. The eight
@@ -9071,7 +9055,7 @@ Proved here, with no hypothesis:
   `furonesStepsWith_bound` adds the steps of the extra strategies;
 * `furones_polyOf`, `furonesWith_polyOf`: the algorithm is polynomial-time, from the hypothesis
   `FuronesRuns` (`FuronesRunsWith`) that a program whose metered steps are at most `T n` runs in `T`;
-* `thm_main_furones`, `thm_main_furones_with`: `thm_main` for the algorithm, in which the only
+* `thm_main_furones`, `thm_main_furones_with`: `thm_cover_ratio` for the algorithm, in which the only
   hypotheses besides the cited `VertexCoverHard`, `CoverCompose` and `FuronesRuns` are the
   condition on the ratio on the cover graphs.
 -/
@@ -9405,6 +9389,92 @@ Each theorem below restates, with explicit binders, a theorem of the modules abo
 named in its comment is the statement of the paper (`doc/paper.tex`) that it formalizes.
 -/
 
+namespace Vega
+
+open Finset
+
+/-- The reduction supplies a feedback vertex set, a rooted representation of its complement,
+and the marks for adjacency to the modulator. A graph and modulator determine the latter two
+objects by a forest traversal and an adjacency scan. -/
+structure ForestGapInstance where
+  problem : GapDSInstance
+  X : Finset (Fin problem.n)
+  forest : RF (Fin problem.n)
+  near : Fin problem.n → Bool
+  rooted : IsRooted problem.graph X forest
+  near_correct : ∀ v, near v = true ↔ ∃ x ∈ X, problem.graph.Adj x v
+
+/-- The decision rule uses the size of the whole-modulator trial of c0. -/
+def c0GapDecide (p : ForestGapInstance) : Bool :=
+  match (agg p.near p.forest).2.2.1 with
+  | some cost => decide (p.X.card + cost ≤ 2 * p.problem.budget)
+  | none => false
+
+theorem c0GapDecide_correct (p : ForestGapInstance) :
+    (p.problem.Yes → p.X.card ≤ p.problem.budget → c0GapDecide p = true) ∧
+      (p.problem.No → c0GapDecide p = false) := by
+  obtain ⟨cost, hcost, ⟨D, hD, hDcard⟩, hmin⟩ :=
+    dp_minimum p.problem.graph p.X p.X p.forest p.near p.rooted p.near_correct
+  constructor
+  · rintro ⟨C, hC, hcard⟩ hX
+    have hle := hmin _ (forestPart_all_of_dominating _ _ _ hC)
+    have hsub : (C \ p.X).card ≤ C.card := Finset.card_le_card Finset.sdiff_subset
+    have haccept : p.X.card + cost ≤ 2 * p.problem.budget := by omega
+    simpa [c0GapDecide, hcost] using haccept
+  · intro hNo
+    have hdom : IsDominating p.problem.graph (p.X ∪ D) := by
+      intro v
+      by_cases hv : v ∈ p.X
+      · exact Or.inl (mem_union_left _ hv)
+      by_cases hnear : ∃ x ∈ p.X, p.problem.graph.Adj x v
+      · obtain ⟨x, hx, hadj⟩ := hnear
+        exact Or.inr ⟨x, mem_union_left _ hx, hadj⟩
+      · rcases hD.1.2 v hv (fun x hx hadj => hnear ⟨x, hx, hadj⟩) with hd | ⟨x, hx, hadj⟩
+        · exact Or.inl (mem_union_right _ hd)
+        · exact Or.inr ⟨x, mem_union_right _ hx, hadj⟩
+    have hlarge := hNo _ hdom
+    have hcard : (p.X ∪ D).card ≤ p.X.card + D.card := Finset.card_union_le _ _
+    have hreject : ¬ p.X.card + cost ≤ 2 * p.problem.budget := by omega
+    simpa [c0GapDecide, hcost] using hreject
+
+/-- One whole-modulator trial makes at most this many recursive DP calls. -/
+theorem c0GapDecide_calls (p : ForestGapInstance) :
+    p.forest.calls ≤ 2 * p.problem.n + 1 := by
+  rw [dp_calls _ _ _ p.rooted]
+  have h := Finset.card_le_univ p.forest.verts
+  rw [Fintype.card_fin] at h
+  omega
+
+abbrev ForestGapReduction := GapDSInstance → ForestGapInstance
+
+/-- The open condition preserves the gap from `GapDSHard` and supplies a modulator
+within the new YES budget. This is the bound used by `c0GapDecide_correct`. -/
+def ForestGapCondition (PolyTimeReduction : ForestGapReduction → Prop) : Prop :=
+  ∃ R, PolyTimeReduction R ∧ ∀ p,
+    (p.Yes → (R p).problem.Yes ∧ (R p).X.card ≤ (R p).problem.budget) ∧
+    (p.No → (R p).problem.No)
+
+/-- The running-time model is closed under composing a reduction with the metered DP
+and the budget comparison. -/
+def C0GapCompose (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) : Prop :=
+  ∀ R, PolyTimeReduction R → PolyTime (fun p => c0GapDecide (R p))
+
+/-- Theorem thm-main. The forest gap reduction condition implies P = NP. -/
+theorem thm_main (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (hard : GapDSHard PolyTime PEqNP)
+    (compose : C0GapCompose PolyTimeReduction PolyTime)
+    (condition : ForestGapCondition PolyTimeReduction) : PEqNP := by
+  obtain ⟨R, hR, hgap⟩ := condition
+  refine hard ⟨fun p => c0GapDecide (R p), compose R hR, fun p => ⟨?_, ?_⟩⟩
+  · intro hYes
+    obtain ⟨hy, hx⟩ := (hgap p).1 hYes
+    exact (c0GapDecide_correct (R p)).1 hy hx
+  · intro hNo
+    exact (c0GapDecide_correct (R p)).2 ((hgap p).2 hNo)
+
+end Vega
+
 namespace Vega.Public
 
 open Vega
@@ -9720,17 +9790,12 @@ theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop)
     UGCoverHard PolyTime PEqNP := by
   exact Vega.ugCoverHard_of PolyTime PolyTimeVC PEqNP hVC hcl
 
-/-- Theorem `thm:main`: if Furones returns on every graph the output of a portfolio, runs in polynomial time, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
-theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
-    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
-    (F : DSAlg) (hpoly : PolyTime F)
-    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
-      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
-    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
-      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
-        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
-    PEqNP := by
-  exact Vega.thm_main PolyTime PolyTimeVC PEqNP hVC hcl F hpoly hF hratio
+/-- Theorem thm-main. The forest gap reduction condition implies P = NP. -/
+theorem thm_main (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (hard : GapDSHard PolyTime PEqNP)
+    (compose : C0GapCompose PolyTimeReduction PolyTime)
+    (condition : ForestGapCondition PolyTimeReduction) : PEqNP :=
+  Vega.thm_main PolyTimeReduction PolyTime PEqNP hard compose condition
 
 /-- Section `sec:main`: the lists written by the construction of the cover graph are the adjacencies between a vertex and an edge vertex of its cover graph. -/
 theorem mem_incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)

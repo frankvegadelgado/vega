@@ -326,17 +326,12 @@ theorem ugCoverHard_of (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop)
     UGCoverHard PolyTime PEqNP := by
   exact Vega.ugCoverHard_of PolyTime PolyTimeVC PEqNP hVC hcl
 
-/-- Theorem `thm:main`: if Furones returns on every graph the output of a portfolio, runs in polynomial time, and from some number of vertices on returns on the cover graphs at most `2 - ε` times the vertices of every dominating set, then `P = NP`, by the hardness of the vertex cover within `2 - ε`. -/
-theorem thm_main (PolyTime : DSAlg → Prop) (PolyTimeVC : VCAlg → Prop) (PEqNP : Prop)
-    (hVC : VertexCoverHard PolyTimeVC PEqNP) (hcl : CoverClosed PolyTimeVC PolyTime)
-    (F : DSAlg) (hpoly : PolyTime F)
-    (hF : ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
-      ∃ cs : List (Finset (Fin n)), IsPortfolioOutput G cs (F n G))
-    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
-      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
-        ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
-    PEqNP := by
-  exact Vega.thm_main PolyTime PolyTimeVC PEqNP hVC hcl F hpoly hF hratio
+/-- Theorem thm-main. The forest gap reduction condition implies P = NP. -/
+theorem thm_main (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (hard : GapDSHard PolyTime PEqNP)
+    (compose : C0GapCompose PolyTimeReduction PolyTime)
+    (condition : ForestGapCondition PolyTimeReduction) : PEqNP :=
+  Vega.thm_main PolyTimeReduction PolyTime PEqNP hard compose condition
 
 /-- Section `sec:main`: the lists written by the construction of the cover graph are the adjacencies between a vertex and an edge vertex of its cover graph. -/
 theorem mem_incLists {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)

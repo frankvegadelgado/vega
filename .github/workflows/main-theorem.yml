@@ -56,7 +56,7 @@ jobs:
           mv decl_graph.jsonl extract/
       - name: Extract sketch facts
         run: |
-          for b in Basic Portfolio CitedResults Main; do
+          for b in Basic Modulator TreeDP CitedResults Main; do
             lake env lean --run scripts/extract_sketch_info.lean "Vega/$b.lean" Vega > "extract/sketch_info.$b.jsonl" 2> "extract/sketch_info.$b.err"
           done
       - name: Generate the platform tree

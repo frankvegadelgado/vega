@@ -2,14 +2,14 @@ module
 
 public import Mathlib
 public import Vega.Metered
-public import Vega.Main
+public import Vega.CoverReduction
 
 @[expose] public section
 
 /-!
 # The construction of the cover graph as a metered program
 
-`Vega.Main` takes the polynomial running time of the algorithm `coverAlg A` as the hypothesis
+`Vega.CoverReduction` takes the polynomial running time of the algorithm `coverAlg A` as the hypothesis
 `CoverClosed`. This module proves what it rests on, in the model of `Vega.Metered` (the loops of
 the program are folds over lists, each iteration reports the steps it takes):
 
@@ -28,7 +28,7 @@ What is cited is the model of running time, as in `Vega.CitedResults`: `RunsIn A
 takes the steps of the construction, of the numbering and of the replacement of the output
 (`coverStepBound`) plus the steps of `A` on the cover graph, which has at most `n + n ^ 2` vertices.
 From it `coverClosed_of` proves `CoverClosed` for the polynomial-time algorithms, and
-`thm_main_timed` states `thm_main` with the running time of `F` and of `coverAlg A` given by
+`thm_main_timed` states `thm_cover_ratio` with the running time of `F` and of `coverAlg A` given by
 `RunsIn`.
 -/
 
@@ -222,7 +222,7 @@ def CoverCompose (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg �
   ∀ (A : DSAlg) (T : ℕ → ℕ), Monotone T → RunsIn A T →
     RunsInVC (coverAlg A) (fun n => coverStepBound n + T (n + n * n))
 
-/-- The cited closure of `Vega.Main` follows for the polynomial-time algorithms. -/
+/-- The cited closure of `Vega.CoverReduction` follows for the polynomial-time algorithms. -/
 theorem coverClosed_of (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : VCAlg → (ℕ → ℕ) → Prop)
     (hc : CoverCompose RunsIn RunsInVC) : CoverClosed (PolyOf RunsInVC) (PolyOf RunsIn) := by
   rintro A ⟨T, hm, hp, hr⟩
@@ -239,7 +239,7 @@ theorem thm_main_timed (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (RunsInVC : V
       IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
         ((F m H).card : ℝ) ≤ (2 - ε) * D.card) :
     PEqNP :=
-  thm_main (PolyOf RunsIn) (PolyOf RunsInVC) PEqNP hVC (coverClosed_of RunsIn RunsInVC hcl) F
+  thm_cover_ratio (PolyOf RunsIn) (PolyOf RunsInVC) PEqNP hVC (coverClosed_of RunsIn RunsInVC hcl) F
     hpoly hF hratio
 
 end Vega

@@ -480,7 +480,7 @@ theorem selectVertex_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGrap
       · exact Or.inr (Or.inl h)
   rw [c1', e1, e4, e3, e2]
   generalize (x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) = P
-  generalize x ∈ cn G s = Q
+  generalize (x ∈ cn G s) = Q
   by_cases hP : P <;> by_cases hQ : Q <;> simp [hP, hQ]
 
 theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)

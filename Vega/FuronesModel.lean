@@ -11,7 +11,7 @@ public import Vega.CorrectCover
 /-!
 # Furones as a Lean algorithm, and the main theorem for it
 
-`Vega.Main` states `thm_main` for an arbitrary algorithm `F` that returns the output of a portfolio.
+`Vega.CoverReduction` states `thm_cover_ratio` for an arbitrary algorithm `F` that returns the output of a portfolio.
 This module defines the algorithm: `furonesAlg` runs the strategies that `Vega.Metered*` write as
 programs that return a set (`reverseDelete` in its four modes, `closedDegree`, `maxCoverage`,
 `lowDegreeWitness` and `mediumDegreeWitness`) and returns the smallest of the eight sets. The eight
@@ -32,7 +32,7 @@ Proved here, with no hypothesis:
   `furonesStepsWith_bound` adds the steps of the extra strategies;
 * `furones_polyOf`, `furonesWith_polyOf`: the algorithm is polynomial-time, from the hypothesis
   `FuronesRuns` (`FuronesRunsWith`) that a program whose metered steps are at most `T n` runs in `T`;
-* `thm_main_furones`, `thm_main_furones_with`: `thm_main` for the algorithm, in which the only
+* `thm_main_furones`, `thm_main_furones_with`: `thm_cover_ratio` for the algorithm, in which the only
   hypotheses besides the cited `VertexCoverHard`, `CoverCompose` and `FuronesRuns` are the
   condition on the ratio on the cover graphs.
 -/

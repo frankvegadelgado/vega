@@ -1,7 +1,7 @@
 module
 
 public import Mathlib
-public import Vega.Main
+public import Vega.CoverReduction
 public import Vega.FuronesModel
 
 @[expose] public section

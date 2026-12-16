@@ -232,7 +232,17 @@ modules:
   - name: Vega.Main
     path: Vega/Main.lean
     status: formalized_from_hypotheses
-    notes: "coverGraph, IsCoverGraph, IsVertexCover; cover_isDominating, toCover_isVertexCover, toCover_card, ugCoverHard_of and thm_main are proved; VertexCoverHard (NP-hardness of the vertex cover within 2 - eps, OpenAI 2026, from the Unique Games Conjecture) and CoverClosed (polynomial running time of coverAlg, derived from CoverCompose in Vega.CoverBuild) are hypotheses."
+    notes: "c0GapDecide, c0GapDecide_correct, c0GapDecide_calls and thm_main; GapDSHard is cited in Vega.CitedResults, C0GapCompose interprets running time, and ForestGapCondition is the open reduction condition."
+
+  - name: Vega.GapCondition
+    path: Vega/GapCondition.lean
+    status: formalized_from_hypotheses
+    notes: "forestGapCondition_iff_gap_decider proves the exact equivalence under the two polynomial-time composition rules, with explicit annotated edgeless witnesses."
+
+  - name: Vega.CoverReduction
+    path: Vega/CoverReduction.lean
+    status: formalized_from_hypotheses
+    notes: "coverGraph, IsCoverGraph, IsVertexCover; cover_isDominating, toCover_isVertexCover, toCover_card, ugCoverHard_of and thm_cover_ratio are proved; VertexCoverHard (NP-hardness of the vertex cover within 2 - eps, OpenAI 2026, from the Unique Games Conjecture) and CoverClosed (polynomial running time of coverAlg, derived from CoverCompose in Vega.CoverBuild) are hypotheses."
 
   - name: Vega.CoverBuild
     path: Vega/CoverBuild.lean

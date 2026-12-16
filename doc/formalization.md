@@ -47,8 +47,15 @@ This document states what the Lean development proves, what it takes from the li
 
 ## The main theorem (`Vega.Main`)
 
+* `GapDSInstance` and `ForestGapInstance` define the source promise and the annotated target.
+* `c0GapDecide_correct` proves that the whole-modulator DP trial accepts YES inputs with the promised modulator budget and rejects NO inputs. `c0GapDecide_calls` bounds its recursive calls.
+* `thm_main` combines `ForestGapCondition` with the published `GapDSHard` from `Vega.CitedResults` and the running-time interpretation `C0GapCompose`. The YES budget comes from the whole-modulator bound `c0_additive`. The reduction satisfying that budget remains open.
+* `Vega.forestGapCondition_iff_gap_decider` in `Vega/GapCondition.lean` proves the equivalence to a polynomial-time gap decider under the usual composition rules, using explicit annotated edgeless targets for the converse.
+
+## Cover-graph results (`Vega.CoverReduction`)
+
 * `coverGraph`, `IsCoverGraph`, `IsVertexCover`, `toCover`, `coverAlg`: the cover graph (one added vertex for each edge, adjacent to its two ends), the graphs that are cover graphs up to renumbering, vertex covers, the conversion of a set of the cover graph to a vertex cover and the algorithm on graphs built from a dominating set algorithm.
-* Proved: `cover_isDominating`, `toCover_isVertexCover`, `toCover_card` (vertex covers and dominating sets of the cover graph), `ugCoverHard_of` (hardness of the dominating set on cover graphs from the hardness of the vertex cover) and `thm_main`.
+* Proved: `cover_isDominating`, `toCover_isVertexCover`, `toCover_card` (vertex covers and dominating sets of the cover graph), `ugCoverHard_of` (hardness of the dominating set on cover graphs from the hardness of the vertex cover) and `thm_cover_ratio`.
 * `Vega.CoverBuild`: `coverBuild` (the construction of the cover graph as a metered program), `mem_incLists`, `coverBuild_adj` (its lists are the adjacencies of the cover graph), `coverBuild_steps_le` (`2n + 6m`), `coverSize_eq`, `coverSize_le`, `coverBuild_steps_bound` (`2n + 6n^2`), `poly_compose`, `compose_mono`, `isPolyBound_linear`, `monotone_linear`, `coverClosed_of` and `thm_main_timed`; the model of running time `CoverCompose` is a hypothesis.
 * `Vega.Correct`: `prune_dominating`, `reverseDelete_dominating`, `closedDegree_dominating`, `lowDegreeWitness_dominating`, `mediumDegreeWitness_dominating` (the output of the strategy dominates the graph), with the invariants `DelInv` and `CdInv`; `maxCoverage` is in `Vega.CorrectCover`.
 * `Vega.CorrectCover`: `maxCoverage_dominating`, from the invariants `CovR`, `CovL` and `CovBex` of the bucket queue (`popNext_inv`, `decLoop_inv`, `wLoop_inv`, `selectVertex_inv`, `coverRun_dominating`).

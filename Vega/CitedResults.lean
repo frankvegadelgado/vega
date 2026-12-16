@@ -26,6 +26,8 @@ from them. The class of polynomial-time algorithms and the proposition `P = NP` 
   minimum dominating set for any fixed `ε > 0`
   [Dinur and Steurer, STOC 2014, 624--633]; see also Koutis, Włodarczyk and Zehavi,
   arXiv:2309.15645.
+* `GapDSHard`: the constant-gap Dominating Set hardness used by `Vega.Main`
+  [Chlebík and Chlebíková, Information and Computation 206(11), 2008, Theorem 3].
 * `PaddingClosed`: a polynomial-time algorithm for graphs given with a feedback vertex set gives a
   polynomial-time algorithm for arbitrary graphs through the padding map `padGraph` (whose output
   has `padSize δ m ≤ 2 m^{1/δ}` vertices, polynomial in `m` for fixed `δ`) and the restriction
@@ -336,5 +338,26 @@ most `c 8^k k n` elementary steps, for a constant `c`; `bakerSteps n k` stands f
 `Vega.MeteredBaker`. -/
 def BakerSteps (bakerSteps : ℕ → ℕ → ℕ) (c : ℕ) : Prop :=
   ∀ n k : ℕ, bakerSteps n k ≤ c * (8 ^ k * k * n)
+
+/-- A gap instance asks for domination within the budget versus above twice the budget. -/
+structure GapDSInstance where
+  n : ℕ
+  graph : SimpleGraph (Fin n)
+  budget : ℕ
+
+def GapDSInstance.Yes (p : GapDSInstance) : Prop :=
+  ∃ C, IsDominating p.graph C ∧ C.card ≤ p.budget
+
+def GapDSInstance.No (p : GapDSInstance) : Prop :=
+  ∀ C, IsDominating p.graph C → 2 * p.budget < C.card
+
+abbrev GapDSDecider := GapDSInstance → Bool
+
+/-- Published constant-gap hardness of Dominating Set. A polynomial-time distinguisher
+between the two cases implies P = NP. For a gap larger than two, see Chlebík and Chlebíková
+(Information and Computation 206(11), 2008, 1264–1275), Theorem 3 and its gap reduction.
+https://doi.org/10.1016/j.ic.2008.07.003 -/
+def GapDSHard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) : Prop :=
+  (∃ A, PolyTime A ∧ ∀ p, (p.Yes → A p = true) ∧ (p.No → A p = false)) → PEqNP
 
 end Vega
