@@ -7081,9 +7081,9 @@ noncomputable def completeSeeds {V : Type*} [DecidableEq V] [Fintype V] (G : Sim
 /-- `union_reprune`: the votes (`∑ |c| + n`), `_complete`, and the pruning. -/
 noncomputable def unionReprune {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (cands : List (Finset V)) : Finset V × ℕ :=
-  match completeSeeds G (seedList cands) with
-  | (D, c) =>
-    ((prune G D).1, (cands.map Finset.card).sum + Fintype.card V + c + (prune G D).2)
+  ((prune G (completeSeeds G (seedList cands)).1).1,
+    (cands.map Finset.card).sum + Fintype.card V + (completeSeeds G (seedList cands)).2 +
+      (prune G (completeSeeds G (seedList cands)).1).2)
 
 theorem seeds_sum_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (seeds : List V) (hnd : seeds.Nodup) :
