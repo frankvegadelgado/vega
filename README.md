@@ -14,7 +14,6 @@ The cost of `near`, `P_I` and `S_I` from the adjacency lists is in `Vega/Costs.l
 
 The Lean theorem proves the decision rule and its DP call bound. `Vega/CitedResults.lean` records the published gap hardness. The YES budget follows from the whole-modulator bound in `Vega.c0_additive`. `Vega/GapCondition.lean` proves that the additional reduction condition is equivalent to having a polynomial-time source-gap decider under the usual composition rules. In the ordinary polynomial-time model this is equivalent to `P = NP`. The Prove2.me workflow targets the conditional theorem.
 
-The earlier vertex-cover reduction is in `Vega/CoverReduction.lean`. The [cover-graph counterexample](doc/cover-ratio.md) shows why its approximation hypothesis fails for the eight-strategy model.
 
 ## References
 

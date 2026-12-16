@@ -1,21 +1,21 @@
 module
 
 public import Mathlib
-public import Vega.CoverBuild
+public import Vega.CitedResults
+public import Vega.Portfolio
 public import Vega.Linear
 public import Vega.Correct
-public import Vega.CorrectCover
+public import Vega.CorrectMaxCoverage
 
 @[expose] public section
 
 /-!
-# Furones as a Lean algorithm, and the main theorem for it
+# Furones as a Lean algorithm
 
-`Vega.CoverReduction` states `thm_cover_ratio` for an arbitrary algorithm `F` that returns the output of a portfolio.
 This module defines the algorithm: `furonesAlg` runs the strategies that `Vega.Metered*` write as
 programs that return a set (`reverseDelete` in its four modes, `closedDegree`, `maxCoverage`,
 `lowDegreeWitness` and `mediumDegreeWitness`) and returns the smallest of the eight sets. The eight
-sets are dominating sets by `Vega.Correct` and `Vega.CorrectCover`.
+sets are dominating sets by `Vega.Correct` and `Vega.CorrectMaxCoverage`.
 
 The strategies that are not written here as programs that return a set (`c0` with the guided
 family, the swap searches, the pendant and isolated cascade and `baker_tscc`) enter through
@@ -31,15 +31,31 @@ Proved here, with no hypothesis:
   at most `95 (n + n ^ 2) + 3` on a graph on `n` vertices, from the step bounds of the strategies;
   `furonesStepsWith_bound` adds the steps of the extra strategies;
 * `furones_polyOf`, `furonesWith_polyOf`: the algorithm is polynomial-time, from the hypothesis
-  `FuronesRuns` (`FuronesRunsWith`) that a program whose metered steps are at most `T n` runs in `T`;
-* `thm_main_furones`, `thm_main_furones_with`: `thm_cover_ratio` for the algorithm, in which the only
-  hypotheses besides the cited `VertexCoverHard`, `CoverCompose` and `FuronesRuns` are the
-  condition on the ratio on the cover graphs.
+  `FuronesRuns` (`FuronesRunsWith`) that a program whose metered steps are at most `T n` runs in `T`.
 -/
 
 namespace Vega
 
 open Finset
+
+/-- A graph on `n` vertices has at most `n ^ 2` edges. -/
+theorem edgeFinset_card_le {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] :
+    G.edgeFinset.card ≤ n * n := by
+  have h := G.card_edgeFinset_le_card_choose_two
+  rw [Fintype.card_fin] at h
+  have h2 : n.choose 2 ≤ n * n := by
+    rw [Nat.choose_two_right]
+    calc n * (n - 1) / 2 ≤ n * (n - 1) := Nat.div_le_self _ _
+      _ ≤ n * n := Nat.mul_le_mul_left n (Nat.sub_le n 1)
+  omega
+
+/-- A bound `T n ≤ c (n + 1) ^ k` on the steps. -/
+def IsPolyBound (T : ℕ → ℕ) : Prop := ∃ k c : ℕ, ∀ n, T n ≤ c * (n + 1) ^ k
+
+/-- An algorithm is polynomial-time when it runs in `T` steps for a nondecreasing polynomial
+bound `T`; `RunsIn A T` states that `A` takes at most `T n` steps on the graphs on `Fin n`. -/
+def PolyOf {α : Type*} (RunsIn : α → (ℕ → ℕ) → Prop) (A : α) : Prop :=
+  ∃ T : ℕ → ℕ, Monotone T ∧ IsPolyBound T ∧ RunsIn A T
 
 open scoped Classical in
 /-- The eight sets that the strategies of the model return. -/
@@ -152,19 +168,6 @@ theorem furones_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (h : FuronesR
   ⟨fun n => 95 * (n + n * n) + 3, monotone_affine 95 3, isPolyBound_affine 95 3,
     h _ (fun n G => furonesSteps_bound G)⟩
 
-/-- Main theorem for the algorithm `furonesAlg`: if from some number of vertices on its output on
-the cover graphs has at most `2 - ε` times the vertices of every dominating set, then `P = NP`. -/
-theorem thm_main_furones (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
-    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
-    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
-    (hF : FuronesRuns RunsIn)
-    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
-      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
-        ((furonesAlg m H).card : ℝ) ≤ (2 - ε) * D.card) :
-    PEqNP :=
-  thm_main_timed RunsIn RunsInVC PEqNP hVC hcl furonesAlg (furones_polyOf RunsIn hF)
-    (fun n G => ⟨furonesList G, furonesAlg_portfolio n G⟩) hratio
-
 /-- A strategy of the portfolio given by what is proved of it: a dominating set and a number of
 steps for each graph. The strategies `c0` with the guided family, the swap searches, the cascade
 and `baker_tscc` enter the model in this form. -/
@@ -259,20 +262,5 @@ theorem furonesWith_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (ex : Lis
   ⟨fun n => (95 + ex.length * c) * (n + n * n) + (3 + ex.length * d),
     monotone_affine _ _, isPolyBound_affine _ _,
     h _ (fun n G => furonesStepsWith_bound ex c d hex G)⟩
-
-/-- Main theorem for Furones with the extra strategies. -/
-theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
-    (RunsInVC : VCAlg → (ℕ → ℕ) → Prop) (PEqNP : Prop)
-    (hVC : VertexCoverHard (PolyOf RunsInVC) PEqNP) (hcl : CoverCompose RunsIn RunsInVC)
-    (ex : List ExtraSet) (c d : ℕ)
-    (hex : ∀ E ∈ ex, ∀ (n : ℕ) (G : SimpleGraph (Fin n)), E.steps n G ≤ c * (n + n * n) + d)
-    (hF : FuronesRunsWith ex RunsIn)
-    (hratio : ∃ ε : ℝ, 0 < ε ∧ ∃ m0 : ℕ, ∀ (m : ℕ) (H : SimpleGraph (Fin m)), m0 ≤ m →
-      IsCoverGraph H → ∀ D : Finset (Fin m), IsDominating H D →
-        ((furonesAlgWith ex m H).card : ℝ) ≤ (2 - ε) * D.card) :
-    PEqNP :=
-  thm_main_timed RunsIn RunsInVC PEqNP hVC hcl (furonesAlgWith ex)
-    (furonesWith_polyOf RunsIn ex c d hex hF)
-    (fun n G => ⟨furonesListWith ex G, furonesAlgWith_portfolio ex n G⟩) hratio
 
 end Vega

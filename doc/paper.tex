@@ -19,7 +19,7 @@
 \raggedbottom
 \begin{document}
 \begin{abstract}
-Let $X$ be a feedback vertex set of a graph $G$, so that $G-X$ is a forest, and let $\gamma(G)$ be the size of a minimum dominating set. The strategy $c_0$ of Furones takes the part $I\subseteq X$ of a solution that lies in $X$ from a constant number of choices, namely $X$, the empty set, and the intersections of $X$ with the dominating sets found by other strategies, completes $I$ by an exact dynamic program on the forest $G-X$, and adds the vertices of $X$ that are still undominated. It runs in $O(n+m)$ expected time for every size of $X$ and returns a dominating set of at most $\gamma(G)+|X|$ vertices, hence at most $(1+\varepsilon)\gamma(G)$ when $|X|\le\varepsilon\gamma(G)$; it returns at most $|C|+|X\setminus C|$ vertices for every dominating set $C$ whose intersection with $X$ is one of the choices, and a minimum dominating set when $G$ is a forest. The output of Furones is no larger than the output of $c_0$, so it satisfies the same bounds. The problem is NP-hard on graphs given with a feedback vertex set of at most $n^{\delta}$ vertices for every $0<\delta\le1$, and, unless $\mathrm{P}=\mathrm{NP}$, it cannot be approximated on them within $((1-\varepsilon)\delta\ln(n/2)+1)/2$. The combinatorial statements are formalized in Lean~4. If Furones runs in polynomial time and returns on the cover graphs of graphs a dominating set of at most $(2-\varepsilon)\gamma$ vertices for some $\varepsilon>0$ (the cover graph of $G$ adds a vertex adjacent to the two ends of each edge of $G$), then $\mathrm{P}=\mathrm{NP}$, by the NP-hardness of approximating the vertex cover within every factor below $2$ and a correspondence of vertex covers and dominating sets of cover graphs proved in Lean.
+Let $X$ be a feedback vertex set of a graph $G$, so that $G-X$ is a forest, and let $\gamma(G)$ be the size of a minimum dominating set. The strategy $c_0$ of Furones takes the part $I\subseteq X$ of a solution that lies in $X$ from a constant number of choices, namely $X$, the empty set, and the intersections of $X$ with the dominating sets found by other strategies, completes $I$ by an exact dynamic program on the forest $G-X$, and adds the vertices of $X$ that are still undominated. It runs in $O(n+m)$ expected time for every size of $X$ and returns a dominating set of at most $\gamma(G)+|X|$ vertices, hence at most $(1+\varepsilon)\gamma(G)$ when $|X|\le\varepsilon\gamma(G)$; it returns at most $|C|+|X\setminus C|$ vertices for every dominating set $C$ whose intersection with $X$ is one of the choices, and a minimum dominating set when $G$ is a forest. The output of Furones is no larger than the output of $c_0$, so it satisfies the same bounds. The problem is NP-hard on graphs given with a feedback vertex set of at most $n^{\delta}$ vertices for every $0<\delta\le1$, and, unless $\mathrm{P}=\mathrm{NP}$, it cannot be approximated on them within $((1-\varepsilon)\delta\ln(n/2)+1)/2$. The combinatorial statements are formalized in Lean~4. A polynomial-time reduction of the Dominating Set gap problem to graphs given with a feedback vertex set that fits the budget on YES inputs and exceeds twice the budget on NO inputs would imply $\mathrm{P}=\mathrm{NP}$, because the whole-modulator trial of $c_0$ decides the gap; this is proved in Lean.
 \end{abstract}
 \maketitle
 \section{Introduction}
@@ -209,92 +209,18 @@ The scripts of the folder \texttt{car} of Furones were run with version 0.4.1; e
 \paragraph{Steps of the portfolio (\texttt{car\_portfolio\_steps.py}).} The script counts the adjacency accesses of every strategy of Furones on the quotient $Q$ of Section~\ref{sec:c0} of $96$ graphs ($n\in\{500,1000,2000,4000\}$, $k\in\{0,4,16,64\}$, three families, two seeds), $1442$ rows in all; \texttt{auxiliary\_fixed\_layers} runs on the $50$ graphs with $n\le2000$ and the portfolio of the $24$ graphs with $k=0$ is $c_0$ alone. Every strategy other than $c_0$ takes at most the number of steps proved in Lean (Proposition~\ref{prop:strategysteps}) on every graph. Per vertex and edge of $Q$, the strategies take between $3.27$ and $73.77$ steps: $c_0$ between $12.01$ and $32.42$, \texttt{baker\_tscc} between $22.37$ and $32.30$, \texttt{auxiliary\_fixed\_layers} between $23.31$ and $26.50$, each of the two swap searches between $42.92$ and $57.06$, \texttt{four\_seeds} between $53.39$ and $73.77$, and every other strategy between $3.27$ and $21.26$. For $c_0$ the mean over the graphs is $26.83$, $27.49$, $27.82$ and $28.23$ for $n=500,1000,2000,4000$; for each strategy run at both sizes the ratio of the mean at $n=4000$ to the mean at $n=500$ lies between $0.92$ and $1.08$. The portfolio takes between $265.62$ and $423.56$ steps per vertex and edge of $Q$ on the $72$ graphs with $k\ge4$, with mean $386.66$, $387.96$, $388.97$ and $369.42$ for $n=500,1000,2000,4000$.
 \paragraph{Strategies (\texttt{run\_strategy\_winners.py}).} The script runs each strategy of the pipeline of Furones, on the quotient by true twins, on $180$ graphs ($12$ families, $15$ graphs each) with the optimum computed. Every strategy returns a dominating set on all $180$ graphs. The output of Furones has the smallest size over the strategies on all $180$ and has the optimum size on $143$, with largest excess $4$. The number of graphs on which a strategy attains the smallest size, the number on which it attains the optimum, and its mean ratio to the optimum are: \texttt{bounded\_swap\_20261215} and \texttt{bounded\_swap\_20261216}, $180$, $130$ and $1.0314$; $c_0$ guided, $164$, $127$ and $1.0361$; \texttt{union\_reprune}, $127$, $111$ and $1.0663$; \texttt{max\_coverage}, $116$, $96$ and $1.0693$; \texttt{four\_seeds}, $108$, $100$ and $1.0828$; $c_0$, $70$, $68$ and $1.2324$.
 \section{A condition for $\mathrm{P}=\mathrm{NP}$}\label{sec:main}
-For a graph $G$ and budget $b$, the Dominating Set gap problem asks us to distinguish
-$\gamma(G)\le b$ from $\gamma(G)>2b$. The constant-gap hardness reduction of
-Chlebík and Chlebíková~\cite[Theorem~3]{ChlebikChlebikova2008} gives NP-hardness
-of these promised cases. Their explicit gap can be chosen larger than two.
-This gives the hardness input to the theorem below.
+For a graph $G$ and budget $b$, the Dominating Set gap problem asks us to distinguish $\gamma(G)\le b$ from $\gamma(G)>2b$. The constant-gap hardness reduction of Chleb{\'\i}k and Chleb{\'\i}kov{\'a}~\cite[Theorem~3]{ChlebikChlebikova2008} gives NP-hardness of these promised cases. Their explicit gap can be chosen larger than two. This gives the hardness input to the theorem below.
 
 \begin{theorem}\label{thm-main}
-Suppose there is a polynomial-time reduction that sends each such gap instance
-to a graph $H$, a budget $b'$, and a feedback vertex set $X$ of $H$. On a YES
-input it guarantees $\gamma(H)\le b'$ and $|X|\le b'$. On a NO input it
-guarantees $\gamma(H)>2b'$. Then $\mathrm{P}=\mathrm{NP}$.
+Suppose there is a polynomial-time reduction that sends each such gap instance to a graph $H$, a budget $b'$, and a feedback vertex set $X$ of $H$. On a YES input it guarantees $\gamma(H)\le b'$ and $|X|\le b'$. On a NO input it guarantees $\gamma(H)>2b'$. Then $\mathrm{P}=\mathrm{NP}$.
 \end{theorem}
 \begin{proof}
-Run the whole-modulator trial of $c_0$, which sets $I=X$. Compute the minimum
-size $d$ of the forest completion by the tree dynamic program and accept
-exactly when $|X|+d\le 2b'$. There are no pending modulator vertices in
-this trial because all of $X$ is selected. If a dominating set $C$ of
-size at most $b'$ exists, $C\setminus X$ is a feasible forest completion.
-Thus $|X|+d\le |X|+|C|\le 2b'$ on YES inputs. On NO inputs the union of
-$X$ and any forest completion is a dominating set of $H$, so its size
-exceeds $2b'$. Rooting the forest and marking vertices adjacent to $X$
-take polynomial time. The existing dynamic program makes at most $2n+1$
-recursive calls on an $n$-vertex target graph. Composing with the reduction
-solves the NP-hard gap problem in polynomial time.
+Run the whole-modulator trial of $c_0$, which sets $I=X$. Compute the minimum size $d$ of the forest completion by the tree dynamic program and accept exactly when $|X|+d\le 2b'$. There are no pending modulator vertices in this trial because all of $X$ is selected. If a dominating set $C$ of size at most $b'$ exists, $C\setminus X$ is a feasible forest completion. Thus $|X|+d\le |X|+|C|\le 2b'$ on YES inputs. On NO inputs the union of $X$ and any forest completion is a dominating set of $H$, so its size exceeds $2b'$. Rooting the forest and marking vertices adjacent to $X$ take polynomial time. The existing dynamic program makes at most $2n+1$ recursive calls on an $n$-vertex target graph. Composing with the reduction solves the NP-hard gap problem in polynomial time.
 \end{proof}
 
-In Lean, \texttt{c0GapDecide} runs this trial using \texttt{agg}.
-\texttt{c0GapDecide\_correct} proves the two decision implications and
-\texttt{c0GapDecide\_calls} proves the call bound. The theorem
-\texttt{Vega.thm\_main} takes the published gap hardness from
-\texttt{Vega.CitedResults} and the
-interpretation of polynomial-time composition as explicit hypotheses.
-The additional condition is \texttt{ForestGapCondition}. Its open part
-is the existence of the reduction with the stated YES modulator bound
-and preserved NO gap. In the ordinary polynomial-time model the condition
-is also necessary if $\mathrm{P}=\mathrm{NP}$. In that case the source
-budget question can be decided in polynomial time. A reduction can then
-output one isolated vertex on YES inputs and three isolated vertices on
-NO inputs, with budget one and empty modulator in both cases. The Lean
-module \texttt{Vega.GapCondition} formalizes the equivalence to having a
-gap decider under the corresponding composition rules. A proof of
-the condition by graph construction would have to give a reduction
-without first assuming such a source decider.
+In Lean, \texttt{c0GapDecide} runs this trial using \texttt{agg}. \texttt{c0GapDecide\_correct} proves the two decision implications and \texttt{c0GapDecide\_calls} proves the call bound. The theorem \texttt{Vega.thm\_main} takes the published gap hardness from \texttt{Vega.CitedResults} and the interpretation of polynomial-time composition as explicit hypotheses. The additional condition is \texttt{ForestGapCondition}. Its open part is the existence of the reduction with the stated YES modulator bound and preserved NO gap. In the ordinary polynomial-time model the condition is also necessary if $\mathrm{P}=\mathrm{NP}$. In that case the source budget question can be decided in polynomial time. A reduction can then output one isolated vertex on YES inputs and three isolated vertices on NO inputs, with budget one and empty modulator in both cases. The Lean module \texttt{Vega.GapCondition} formalizes the equivalence to having a gap decider under the corresponding composition rules. A proof of the condition by graph construction would have to give a reduction without first assuming such a source decider.
 
-\section{Cover-graph experiments and the earlier condition}\label{sec:cover-experiments}
-The \emph{cover graph} $\mathrm{cov}(G)$ of a graph $G$ has the vertices of $G$ and one vertex $w_e$ for each edge $e$ of $G$, adjacent to the two ends of $e$; the edges of $G$ are kept. A vertex cover of $G$ is a set of vertices that contains an end of every edge.
-\begin{lemma}\label{lem:cover}
-Let $G$ be a graph.
-\begin{enumerate}
-\item If $G$ has no isolated vertex and $C$ is a vertex cover of $G$, then $C$ is a dominating set of $\mathrm{cov}(G)$.
-\item If $D$ is a dominating set of $\mathrm{cov}(G)$ and $D'$ is obtained from $D$ by replacing each $w_e\in D$ by an end of $e$, then $D'$ is a vertex cover of $G$ and $|D'|\le|D|$.
-\end{enumerate}
-Hence, if $G$ has no isolated vertex, the minimum dominating sets of $\mathrm{cov}(G)$ have as many vertices as the minimum vertex covers of $G$.
-\end{lemma}
-\begin{proof}
-Item~1: a vertex $v\notin C$ has a neighbour $u$ because $v$ is not isolated, and $u\in C$ because $C$ contains an end of the edge $uv$; a vertex $w_e$ is adjacent to the ends of $e$, one of which is in $C$. Item~2: for an edge $uv$ the vertex $w_{uv}$ is in $D$ or has a neighbour in $D$, which is $u$ or $v$; in the first case $w_{uv}$ is replaced by $u$ or $v$, and in the second $D'$ contains that neighbour; so $D'$ contains an end of $uv$. The map that replaces the vertices does not increase the number of vertices. The last claim follows from items~1 and~2.
-\end{proof}
-The minimum vertex cover is NP-hard to approximate within every factor below $2$: for every $\varepsilon>0$, a polynomial-time algorithm that returns on every graph without isolated vertices a vertex cover of at most $(2-\varepsilon)$ times the minimum implies $\mathrm{P}=\mathrm{NP}$. This is proved by OpenAI~\cite{OpenAIVC2026}, with a proof formalized in Lean, and it follows from the Unique Games Conjecture~\cite{KhotRegev2008}, which OpenAI proves in~\cite{OpenAIUGT2026} (see also~\cite{Moshkovitz2026}). The construction of $\mathrm{cov}(G)$, the numbering of its vertices and the replacement of Lemma~\ref{lem:cover}, item~2, take a polynomial number of steps:
-\begin{proposition}\label{prop:coverbuild}
-Let $G$ be a graph with $n$ vertices and $m$ edges.
-\begin{enumerate}
-\item $\mathrm{cov}(G)$ has $n+m\le n+n^2$ vertices.
-\item The program that reads the adjacency lists of $G$, appends for each edge $uv$ the vertex $w_{uv}$ to the lists of $u$ and $v$, and numbers the $n+m$ vertices takes at most $2n+6m\le 2n+6n^2$ steps. The list of $u$ that it writes holds $w_e$ exactly for the edges $e$ of $G$ that have $u$ as an end, that is, it lists the neighbours of $u$ among the vertices $w_e$ in $\mathrm{cov}(G)$.
-\end{enumerate}
-\end{proposition}
-\begin{proof}
-Item~1: $\mathrm{cov}(G)$ has one vertex for each vertex and each edge of $G$, and $m\le n^2$. Item~2: reading the closed neighbourhood of each vertex takes $\sum_v(\deg v+1)=2m+n$ steps; the loop over the edges takes $3$ steps for each edge, $3m$ in all; numbering the $n+m$ vertices takes $n+m$ steps; and $(2m+n)+3m+(n+m)=2n+6m$. The lists are correct because the loop adds $w_e$ to the list of $u$ exactly when $u\in e$.
-\end{proof}
-\begin{proposition}\label{prop:ugcover}
-Let $\varepsilon>0$. If a polynomial-time algorithm returns on every cover graph $H$ of at least $m_0$ vertices a dominating set of at most $(2-\varepsilon)\,\gamma(H)$ vertices, then $\mathrm{P}=\mathrm{NP}$.
-\end{proposition}
-\begin{proof}
-Given a graph $G$ without isolated vertices, build $\mathrm{cov}(G)$, which has at least as many vertices as $G$, run the algorithm on it and replace the output as in Lemma~\ref{lem:cover}, item~2. The result is a vertex cover of $G$, and it has at most $(2-\varepsilon)\,\gamma(\mathrm{cov}(G))$ vertices, that is at most $(2-\varepsilon)\,\tau(G)$ vertices for the minimum vertex covers $\tau(G)$ by Lemma~\ref{lem:cover}. This is a polynomial-time $(2-\varepsilon)$-approximation of the vertex cover on the graphs of at least $m_0$ vertices, and $\mathrm{P}=\mathrm{NP}$ by the result cited above. If the algorithm takes at most $T(n)$ steps on graphs with $n$ vertices, $T$ nondecreasing, the new algorithm takes at most $(2n+6n^2)+2(n+n^2)+T(n+n^2)=4n+8n^2+T(n+n^2)$ steps on a graph with $n$ vertices by Proposition~\ref{prop:coverbuild}, the second term being the numbering and the replacement of the output; if $T(n)\le c\,(n+1)^k$ this is at most $(c\,2^k+8)(n+1)^{2k+2}$.
-\end{proof}
-\begin{theorem}\label{thm:cover-ratio}
-Let $F$ be a polynomial-time algorithm that returns on every graph $G$ a smallest member of a list of dominating sets of $G$. Suppose that there are $\varepsilon>0$ and $m_0$ such that, for every cover graph $H$ on $m\ge m_0$ vertices and every dominating set $D$ of $H$,
-\[
-|F(H)|\ \le\ (2-\varepsilon)\,|D|.
-\]
-Then $\mathrm{P}=\mathrm{NP}$.
-\end{theorem}
-\begin{proof}
-By Proposition~\ref{thm:portfolio}, item~1, $F(H)$ is a dominating set of $H$ for every $H$. Taking for $D$ a minimum dominating set of $H$, $F$ returns on every cover graph of at least $m_0$ vertices a dominating set of at most $(2-\varepsilon)\,\gamma(H)$ vertices, and Proposition~\ref{prop:ugcover} gives $\mathrm{P}=\mathrm{NP}$.
-\end{proof}
-The Lean modules prove Lemma~\ref{lem:cover} (\texttt{cover\_isDominating}, \texttt{toCover\_isVertexCover}, \texttt{toCover\_card}), Proposition~\ref{prop:ugcover} (\texttt{ugCoverHard\_of}) and Theorem~\ref{thm:cover-ratio} (\texttt{thm\_cover\_ratio}) in the module \texttt{Vega.CoverReduction}. The hardness of the vertex cover is the hypothesis \texttt{VertexCoverHard}, and the polynomial running time of the algorithm built from $F$ is the hypothesis \texttt{CoverClosed}, with the class of polynomial-time algorithms and the proposition $\mathrm{P}=\mathrm{NP}$ as parameters, as in \texttt{Vega.CitedResults}.
-The module \texttt{Vega.CoverBuild} formalizes Proposition~\ref{prop:coverbuild} and the running time. The construction is the metered program \texttt{coverBuild} (a loop over the vertices that reads their lists and a loop over the edges, \texttt{incStep}); \texttt{mem\_incLists} and \texttt{coverBuild\_adj} prove that its lists are the adjacencies between vertices and edge vertices of $\mathrm{cov}(G)$, \texttt{coverBuild\_steps\_le} and \texttt{coverBuild\_steps\_bound} prove the bounds $2n+6m$ and $2n+6n^2$, and \texttt{coverSize\_eq} and \texttt{coverSize\_le} prove item~1. A running time $T$ with $T(n)\le c\,(n+1)^k$ is \texttt{IsPolyBound}; \texttt{poly\_compose} and \texttt{compose\_mono} prove that $4n+8n^2+T(n+n^2)$ is a nondecreasing polynomial bound when $T$ is, and \texttt{isPolyBound\_linear} and \texttt{monotone\_linear} that a number of steps $a(n+m)$, as proved for Furones in \texttt{Vega.Linear}, is one. With $\texttt{RunsIn}\,A\,T$ stating that $A$ takes at most $T(n)$ steps on the graphs on $n$ vertices, the hypothesis \texttt{CoverCompose} states that \texttt{coverAlg} $A$ takes the steps of the construction, of the numbering and of the replacement of the output, \texttt{coverStepBound}, plus the steps of $A$ on the cover graph; \texttt{coverClosed\_of} derives \texttt{CoverClosed} from it, and \texttt{thm\_main\_timed} is \texttt{thm\_main} with the polynomial time of $F$ and of the algorithm built from it given by \texttt{RunsIn}.
+\section{Correctness of the strategies and the model of Furones}\label{sec:model}
 \begin{proposition}\label{prop:strategydom}
 For every graph, each of the four modes of \texttt{reverseDelete}, \texttt{closedDegree}, \texttt{maxCoverage}, \texttt{lowDegreeWitness} and \texttt{mediumDegreeWitness} returns a dominating set, and the pruning of a dominating set is a dominating set.
 \end{proposition}
@@ -308,71 +234,7 @@ For every graph $G$ with $n$ vertices and $m$ edges, the output of this program 
 \begin{proof}
 The list of the eight sets is nonempty and consists of dominating sets, by Proposition~\ref{prop:strategydom} and by the \texttt{ExtraSet} of each extra strategy, and a finite nonempty list has a smallest member. The steps of the four modes of \texttt{reverseDelete} are at most $9n+8m$ each, those of \texttt{closedDegree} at most $10n+12m$, of \texttt{maxCoverage} at most $18n+18m+3$, of \texttt{lowDegreeWitness} at most $14n+14m$ and of \texttt{mediumDegreeWitness} at most $17n+14m$; the sum is at most $95n+90m+3$, and $m\le n^2$. The steps of the extra strategies add up to at most $s(c(n+n^2)+d)$.
 \end{proof}
-Hence the hypotheses of Theorem~\ref{thm:cover-ratio} on the output and on the running time of $F$ hold for this program, and the remaining condition of the implication is the bound $|F(H)|\le(2-\varepsilon)|D|$ on the cover graphs. The module \texttt{Vega.FuronesModel} proves Proposition~\ref{prop:furonesprogram} (\texttt{furonesAlg\_portfolio}, \texttt{furonesAlgWith\_portfolio}, \texttt{furonesSteps\_le}, \texttt{furonesSteps\_bound}, \texttt{furonesStepsWith\_bound}), that the program is polynomial-time from the hypothesis \texttt{FuronesRuns} that a program whose metered steps are at most $T(n)$ runs in $T$ (\texttt{furones\_polyOf}, \texttt{furonesWith\_polyOf}), and Theorem~\ref{thm:cover-ratio} for it (\texttt{thm\_main\_furones}, \texttt{thm\_main\_furones\_with}), whose hypotheses are \texttt{VertexCoverHard}, \texttt{CoverCompose}, \texttt{FuronesRuns} and the bound on the cover graphs.
-\paragraph{Measured results.} The script \texttt{car\_cover\_graphs.py} of the folder \texttt{car} of Furones, run with version 0.4.1, builds $\mathrm{cov}(G)$ for $G$ in $12$ families (\texttt{tree}, \texttt{gnp3}, \texttt{gnp6}, \texttt{regular3}, \texttt{regular4}, \texttt{bipartite}, \texttt{hub}, \texttt{dense}, \texttt{edges}, \texttt{cycle}, \texttt{grid}, \texttt{complete}), $n\in\{12,20,30,40,60\}$ and $4$ seeds, $240$ runs in all; the cover graphs have between $21$ and $264$ vertices. On every run the output of Furones is a dominating set of $\mathrm{cov}(G)$, $\gamma(\mathrm{cov}(G))=\tau(G)$, and the output gives a vertex cover of $G$ with at most as many vertices. Furones returns a set of size $\gamma$ on $220$ of the $240$ runs; the largest ratio $|F(H)|/\gamma(H)$ is $1.143$ ($8$ against $7$, family \texttt{regular3}, $n=12$) and the mean is $1.004$. The number of runs with $|F(H)|=\gamma(H)$, the largest ratio and the mean ratio are: \texttt{regular3}, $15$ of $20$, $1.143$, $1.016$; \texttt{regular4}, $10$ of $20$, $1.086$, $1.024$; \texttt{hub}, $17$ of $20$, $1.067$, $1.007$; \texttt{gnp3}, $19$ of $20$, $1.034$, $1.002$; \texttt{gnp6}, $19$ of $20$, $1.026$, $1.001$; and $20$ of $20$, ratio $1$, in each of \texttt{tree}, \texttt{bipartite}, \texttt{dense}, \texttt{edges}, \texttt{cycle}, \texttt{grid} and \texttt{complete}. No run has a ratio of $2$ or more, so $|F(H)|\le(2-\varepsilon)\gamma(H)$ holds on these graphs for every $\varepsilon\le0.857$.
-The script \texttt{car\_cover\_adversarial.py} uses graphs $G$ with $100$, $200$ and $400$ vertices (three seeds each) in eight families, $72$ in all, and the greedy trap for the dominating set with $k\in\{4,6,8,10,11,12\}$, $78$ runs in all; the graphs $\mathrm{cov}(G)$ have between $210$ and $3630$ vertices. The optimum was proved by the integer program, within $60$ seconds, on $58$ of the $72$ cover graphs; on the other $14$ (\texttt{regular3}, $n=400$, three; \texttt{regular4}, $n=400$, three; \texttt{regular5}, $n=200$ and $400$, six; \texttt{gnp5}, $n=400$, two) the run reports the proved lower bound, and the ratio is the size of the output over that bound, which is at least the ratio to $\gamma$. On every run the output of Furones is a dominating set of $\mathrm{cov}(G)$ and gives a vertex cover of $G$ with at most as many vertices. The number of runs with $|F(H)|=\gamma(H)$ among the graphs with a proved optimum, the largest ratio and the mean ratio are: \texttt{regular3}, $1$ of $6$ (three more graphs by bound), $1.084$, $1.038$; \texttt{regular4}, $0$ of $6$ (three by bound), $1.123$, $1.056$; \texttt{regular5}, $1$ of $3$ (six by bound), $1.166$, $1.088$; \texttt{gnp\_e}, $3$ of $9$, $1.024$, $1.012$; \texttt{gnp5}, $2$ of $7$ (two by bound), $1.037$, $1.015$; and $9$ of $9$, ratio $1$, in each of \texttt{planted}, \texttt{vc\_greedy\_trap} and \texttt{c5\_union}. The largest ratio is $1.166$ (\texttt{regular5}, $n=400$, by the lower bound), and $1.05$ among the graphs with a proved optimum, so $|F(H)|\le(2-\varepsilon)\gamma(H)$ holds on these graphs for every $\varepsilon\le0.834$. On the greedy trap, whose graphs have $36$, $134$, $520$, $2058$, $4107$ and $8204$ vertices and $\gamma=2$, Furones returns $2$ vertices for every $k$. Furones takes at most $0.83$ seconds on each run. Every check of the two scripts holds.
-\paragraph{Counterexample to the ratio hypothesis.}
-The eight strategies of \texttt{furonesAlg} fail the ratio hypothesis on
-arbitrarily large cover graphs. Take a bipartite base graph with sides
-$A\cup X$ and $B$, where $|A|=240$ and $|X|=32$. For each $s=2,\ldots,16$,
-partition the first $s\lfloor240/s\rfloor$ vertices of an ordered $A$
-into blocks of size $s$. Put a vertex in $B$ for each block, adjacent to
-its block and every vertex in $X$. The set $A\cup X$ dominates the cover
-graph and has size $272$. The set $B$ has size $569$.
-Use an even number of disjoint copies, ordering the original vertices
-before the edge vertices in half and reversing the order in the other
-half. The input and reverse-input deletion modes each retain every edge
-vertex in half the copies. Decreasing-degree deletion does so in every
-copy. Increasing-degree deletion removes $A$ before $B$ after it has
-removed the edge vertices, which forces it to keep $B$. Each static
-sweep selects $B$ before $A$ and retains $B$ after pruning. Maximum
-coverage picks $X$ first. If $s$ is the largest remaining block size,
-each unselected size-$s$ block vertex gains at least $s$ from its
-edge vertices to $A$. An $A$ vertex can reach that gain only if it is
-undominated and has a remaining size-$s$ neighbor, in which case the
-neighbor has strictly higher gain. An edge vertex has gain at most two
-and, when its gain is two, its endpoint in $B$ has strictly higher gain.
-Thus this strategy also selects and retains all of $B$ in each copy.
-Every strategy returns at least $569$ vertices per copy, so the
-approximation ratio is at least $569/272>2$ beyond any size threshold.
-The full proof and an analysis of the additional Python strategies are
-in \texttt{doc/cover-ratio.md}. The counterexample proof is outside the
-Lean formalization. Theorem~\ref{thm:cover-ratio} remains a conditional theorem
-for an arbitrary portfolio.
-\begin{proposition}\label{prop:certificate}
-Let $G$ be a graph, $M$ a matching of $G$ (a set of edges, no two with a common end) and $c\ge0$.
-\begin{enumerate}
-\item $|M|\le|C|$ for every vertex cover $C$ of $G$.
-\item $|M|\le|D|$ for every dominating set $D$ of $\mathrm{cov}(G)$.
-\item If $S$ is a set of vertices of $\mathrm{cov}(G)$ with $|S|\le c\,|M|$, then $|S|\le c\,|D|$ for every dominating set $D$ of $\mathrm{cov}(G)$.
-\end{enumerate}
-Moreover, the output of Furones has at most as many vertices as the set of each of its strategies, in particular as the set of \texttt{maxCoverage}.
-\end{proposition}
-\begin{proof}
-Item~1: each edge of $M$ has an end in $C$, because $C$ is a vertex cover, and two edges of $M$ have no common end, so choosing an end in $C$ for each edge of $M$ is an injective map from $M$ to $C$. Item~2: by Lemma~\ref{lem:cover}, item~2, a dominating set $D$ of $\mathrm{cov}(G)$ gives a vertex cover of $G$ with at most $|D|$ vertices, and item~1 applies to it. Item~3: $|S|\le c\,|M|\le c\,|D|$ by item~2. The last claim is Proposition~\ref{thm:portfolio}, item~1.
-\end{proof}
-A set $S$ with $|S|\le c\,|M|$ for a matching $M$ therefore has $|S|\le c\,\tau(G)$ without computing $\tau(G)$. The Lean module \texttt{Vega.Certificate} proves Proposition~\ref{prop:certificate} (\texttt{matching\_card\_le\_cover}, \texttt{matching\_card\_le\_dominating}, \texttt{ratio\_of\_matching}, \texttt{furonesAlg\_le\_each}, \texttt{furonesAlg\_le\_maxCoverage}).
-\paragraph{Measured results by degree.} The script \texttt{car\_cover\_degree.py} of the folder \texttt{car} of Furones, run with version~0.4.1, runs Furones on $\mathrm{cov}(G)$ for $129$ graphs $G$: random regular graphs of degree $d\in\{3,4,5,6,8,10,16,24\}$ with $n\in\{100,200,400\}$ vertices and three seeds ($72$ graphs); random bipartite graphs with $200$, $400$, $800$ and $1600$ vertices on each side, each vertex of one side adjacent to $d\in\{3,4,5,6\}$ random vertices of the other, three seeds ($48$ graphs); and random forests with about $200$, $800$ and $3200$ vertices, three seeds ($9$ graphs). On every graph the output is a dominating set of $\mathrm{cov}(G)$ and gives a vertex cover of $G$. The vertex cover number $\tau(G)$ is computed by an integer program with a limit of $60$ seconds on the regular graphs, and by a maximum matching on the bipartite graphs and forests, where $\tau(G)=\nu(G)$; when the limit is reached on a regular graph, the ratio below is the output over the proved lower bound and is an upper bound on the ratio. The optimum was proved on all $24$ regular graphs of $100$ vertices; the number of regular graphs of $200$ and $400$ vertices without a proved optimum is $3$ for $d=3$ and $d=4$, and $6$ for each other degree. The table gives, per family, the number of graphs on which the output has the optimum size, the largest and the mean ratio, and the largest ratio $|F|/\nu(G)$ to the maximum matching.
-\begin{center}
-\begin{tabular}{lrrrrr}
-family & graphs & optimal & largest ratio & mean ratio & largest $|F|/\nu$\\
-\hline
-regular, $d=3$ & 9 & 0 & 1.075 & 1.048 & 1.160\\
-regular, $d=4$ & 9 & 1 & 1.094 & 1.050 & 1.250\\
-regular, $d=5$ & 9 & 1 & 1.141 & 1.077 & 1.300\\
-regular, $d=6$ & 9 & 1 & 1.167 & 1.094 & 1.380\\
-regular, $d=8$ & 9 & 1 & 1.195 & 1.114 & 1.460\\
-regular, $d=10$ & 9 & 0 & 1.214 & 1.127 & 1.520\\
-regular, $d=16$ & 9 & 1 & 1.236 & 1.133 & 1.640\\
-regular, $d=24$ & 9 & 0 & 1.255 & 1.139 & 1.720\\
-bipartite, $3$ & 12 & 6 & 1.005 & 1.001 & 1.005\\
-bipartite, $4$ & 12 & 11 & 1.001 & 1.000 & 1.001\\
-bipartite, $5$ & 12 & 12 & 1.000 & 1.000 & 1.000\\
-bipartite, $6$ & 12 & 12 & 1.000 & 1.000 & 1.000\\
-forests & 9 & 9 & 1.000 & 1.000 & 1.000\\
-\end{tabular}
-\end{center}
-By Proposition~\ref{prop:certificate}, $|F|\le1.72\,\nu(G)\le1.72\,\tau(G)$ on every regular graph of degree $24$ of the run, and the largest $|F|/\nu$ is the largest ratio certified without an optimum. The mean over the regular graphs of $\tau(G)/\nu(G)$, on the graphs with a proved optimum, is $1.110$, $1.195$, $1.253$, $1.327$, $1.407$, $1.467$, $1.587$ and $1.667$ for $d=3,4,5,6,8,10,16,24$. The output of Furones has at most the vertices of twice the maximal matching returned by \texttt{nx.approximation.min\_maximal\_matching} and at most the vertices of the greedy maximum-degree vertex cover on all $129$ graphs, and the vertex cover of $G$ obtained from it, by replacing each vertex $w_e$ by the smaller end of $e$, is an inclusion-minimal vertex cover on $128$ of them; the exception is a regular graph of degree $16$ with $400$ vertices.
+The module \texttt{Vega.FuronesModel} proves Proposition~\ref{prop:furonesprogram} (\texttt{furonesAlg\_portfolio}, \texttt{furonesAlgWith\_portfolio}, \texttt{furonesSteps\_le}, \texttt{furonesSteps\_bound}, \texttt{furonesStepsWith\_bound}) and that the program is polynomial-time from the hypothesis \texttt{FuronesRuns} that a program whose metered steps are at most $T(n)$ runs in $T$ (\texttt{furones\_polyOf}, \texttt{furonesWith\_polyOf}).
 \section{Lean formalization}\label{sec:lean}
 The modules of the Lean~4 project~\cite{VegaVega2026} formalize the statements of this paper. The running times of Lemma~\ref{lem:fvs} (expected $O(n+m)$ with hash tables), of Lemma~\ref{lem:dp} and of Theorem~\ref{thm:additive} have no meaning without a machine model; Lean states the number of steps of the programs it defines (\texttt{dp\_calls}, \texttt{guidedFamily\_cost}, \texttt{buildCost\_le}) and, with the cited bound of the expected time of a step~\cite{CLRS2009,CookReckhow1973} as a hypothesis (\texttt{ExpectedLinearTime}), the expected times $c\,(2|V(F)|+1)$ and $c\,(4m+2n)$ (\texttt{dp\_expected}, \texttt{buildCost\_expected}). The published results recalled in Section~\ref{sec:hard} are explicit hypotheses of \texttt{Vega.CitedResults}, with their references: the NP-hardness of the minimum dominating set~\cite{GareyJohnson1979}, the theorem of Dinur and Steurer~\cite{DinurSteurer2014}, the algorithm in $O(3^{\mathrm{tw}}\,n)$ time with its optimality under the Strong Exponential Time Hypothesis~\cite{LokshtanovMarxSaurabh2011}, the $2$-approximation of Koutis, W{\l}odarczyk and Zehavi~\cite{KoutisWlodarczykZehavi2023}, and the equivalence of tree decompositions and elimination orderings~\cite{Bodlaender1998}. Lemma~\ref{lem:tw} is formalized in the form of Proposition~\ref{prop:elim}, and in the form of tree decompositions from the hypothesis of the equivalence (Proposition~\ref{prop:hardformal}).
 \begin{itemize}
@@ -413,12 +275,9 @@ The modules of the Lean~4 project~\cite{VegaVega2026} formalize the statements o
 \item \texttt{Vega.PadGraph} formalizes the padded graph on $n$ vertices of the proof of Proposition~\ref{prop:hard}: \texttt{padGraph}, \texttt{padX}, \texttt{padCentre}, \texttt{padGraph\_padded}, \texttt{padded\_forestOutside}, \texttt{pad\_dominating} and \texttt{restrict\_dominating} (Proposition~\ref{prop:padreduction}).
 \item \texttt{Vega.CitedResults} states the NP-hardness of the minimum dominating set (\texttt{DominatingSetNPHard}), the theorem of Dinur and Steurer (\texttt{DinurSteurer}), the closure of polynomial time under the padding (\texttt{PaddingClosed}), the equivalence of tree decompositions (\texttt{HasTreeDecomposition}) and elimination orderings (\texttt{TreewidthEquivalence}), the expected linear time of a program with a given number of steps (\texttt{ExpectedLinearTime}), the $O(3^{\mathrm{tw}}n)$ algorithm and its SETH lower bound (\texttt{ThreePowTwUpper}, \texttt{SETHLowerBound}) and the $2$-approximation (\texttt{TwoApprox}) as hypotheses, with the classes of algorithms and running times as parameters, and proves \texttt{hardness\_exact} and \texttt{hardness\_approx}, the two claims of Proposition~\ref{prop:hard} (Proposition~\ref{prop:hardformal}), \texttt{treewidth\_decomposition}, \texttt{buildCost\_expected} and \texttt{dp\_expected} (Proposition~\ref{prop:citedconsequences}).
 \item \texttt{Vega.Main} formalizes Theorem~\ref{thm-main}, including the correctness and call bound for the whole-modulator decision rule.
-\item \texttt{Vega.CoverReduction} defines the cover graph (\texttt{coverGraph}, \texttt{IsCoverGraph}), proves Lemma~\ref{lem:cover} (\texttt{cover\_isDominating}, \texttt{toCover\_isVertexCover}, \texttt{toCover\_card}), states the hardness of the vertex cover (\texttt{VertexCoverHard}) and the polynomial running time of the transported algorithm (\texttt{CoverClosed}) as hypotheses, and proves Proposition~\ref{prop:ugcover} (\texttt{ugCoverHard\_of}) and Theorem~\ref{thm:cover-ratio} (\texttt{thm\_cover\_ratio}), with \texttt{portfolio\_dominating}.
-\item \texttt{Vega.CoverBuild} formalizes Proposition~\ref{prop:coverbuild} and the running time of the transported algorithm: \texttt{incStep}, \texttt{incLists}, \texttt{copyLists} and \texttt{coverBuild} (the construction as a metered program), \texttt{mem\_incLists}, \texttt{coverBuild\_adj}, \texttt{coverBuild\_steps\_le}, \texttt{coverBuild\_steps\_bound}, \texttt{coverSize\_eq} and \texttt{coverSize\_le}, the bounds \texttt{IsPolyBound}, \texttt{PolyOf} and \texttt{coverStepBound} with \texttt{poly\_compose}, \texttt{compose\_mono}, \texttt{isPolyBound\_linear} and \texttt{monotone\_linear}, the hypothesis \texttt{CoverCompose}, and \texttt{coverClosed\_of} and \texttt{thm\_main\_timed}.
-\item \texttt{Vega.CorrectCover} proves that \texttt{maxCoverage} returns a dominating set (Proposition~\ref{prop:strategydom}): \texttt{popNext\_inv}, \texttt{popNext\_none}, \texttt{decStep\_B}, \texttt{decLoop\_inv}, \texttt{wStep\_inv}, \texttt{wLoop\_inv}, \texttt{selectVertex\_inv}, \texttt{coverRun\_dominating}, \texttt{covInit\_R}, \texttt{covInit\_L}, \texttt{covInit\_B} and \texttt{maxCoverage\_dominating}.
-\item \texttt{Vega.Certificate} proves Proposition~\ref{prop:certificate}: \texttt{IsMatchingSet}, \texttt{exists\_end\_in\_cover}, \texttt{endIn}, \texttt{endIn\_spec}, \texttt{matching\_card\_le\_cover}, \texttt{matching\_card\_le\_dominating}, \texttt{ratio\_of\_matching}, \texttt{furonesAlg\_le\_each} and \texttt{furonesAlg\_le\_maxCoverage}.
+\item \texttt{Vega.CorrectMaxCoverage} proves that \texttt{maxCoverage} returns a dominating set (Proposition~\ref{prop:strategydom}): \texttt{popNext\_inv}, \texttt{popNext\_none}, \texttt{decStep\_B}, \texttt{decLoop\_inv}, \texttt{wStep\_inv}, \texttt{wLoop\_inv}, \texttt{selectVertex\_inv}, \texttt{coverRun\_dominating}, \texttt{covInit\_R}, \texttt{covInit\_L}, \texttt{covInit\_B} and \texttt{maxCoverage\_dominating}.
 \item \texttt{Vega.Correct} formalizes Proposition~\ref{prop:strategydom} for the other strategies: \texttt{runLoop\_inv}, \texttt{runLoop\_cover}, \texttt{cntOf\_erase}, \texttt{isDominating\_of\_cnt}, \texttt{delStep\_inv}, \texttt{prune\_dominating}, \texttt{reverseDelete\_dominating}, \texttt{cdStep\_inv}, \texttt{cdLoop\_dominating}, \texttt{closedDegree\_dominating}, \texttt{scoreSweep\_dominating}, \texttt{lowDegreeWitness\_dominating}, \texttt{exists\_low\_degree} and \texttt{mediumDegreeWitness\_dominating}.
-\item \texttt{Vega.FuronesModel} defines \texttt{furonesList}, \texttt{furonesAlg}, \texttt{furonesSteps}, \texttt{ExtraSet}, \texttt{furonesListWith}, \texttt{furonesAlgWith} and \texttt{furonesStepsWith} and proves \texttt{furonesAlg\_portfolio}, \texttt{furonesAlg\_dominating}, \texttt{furonesSteps\_le}, \texttt{furonesSteps\_bound}, \texttt{furonesAlgWith\_portfolio}, \texttt{furonesStepsWith\_bound}, \texttt{isPolyBound\_affine}, \texttt{monotone\_affine}, \texttt{furones\_polyOf} and \texttt{furonesWith\_polyOf} (from \texttt{FuronesRuns} and \texttt{FuronesRunsWith}), \texttt{thm\_main\_furones} and \texttt{thm\_main\_furones\_with}.
+\item \texttt{Vega.FuronesModel} defines \texttt{furonesList}, \texttt{furonesAlg}, \texttt{furonesSteps}, \texttt{ExtraSet}, \texttt{furonesListWith}, \texttt{furonesAlgWith} and \texttt{furonesStepsWith} and proves \texttt{furonesAlg\_portfolio}, \texttt{furonesAlg\_dominating}, \texttt{furonesSteps\_le}, \texttt{furonesSteps\_bound}, \texttt{furonesAlgWith\_portfolio}, \texttt{furonesStepsWith\_bound}, \texttt{isPolyBound\_affine}, \texttt{monotone\_affine}, \texttt{furones\_polyOf} and \texttt{furonesWith\_polyOf} (from \texttt{FuronesRuns} and \texttt{FuronesRunsWith}).
 \end{itemize}
 \subsection{Statements formalized in Lean}\label{sec:leanstatements}
 Each statement below is proved in the Lean module named before it, and the names of the Lean theorems that prove it are given in parentheses. In all of them $G$ is a graph, $X\subseteq V(G)$, $C$ is a dominating set of $G$, and a set $T$ is an \emph{output of $c_0$ for the family $K$} when $T=S_I$ for a choice $I\in K$, $I\subseteq X$, with $|S_I|\le|S_J|$ for every choice $J\in K$.

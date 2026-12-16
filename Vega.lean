@@ -36,9 +36,6 @@ public import Vega.PadGraph
 public import Vega.CitedResults
 public import Vega.Main
 public import Vega.GapCondition
-public import Vega.CoverReduction
-public import Vega.CoverBuild
 public import Vega.FuronesModel
 public import Vega.Correct
-public import Vega.CorrectCover
-public import Vega.Certificate
+public import Vega.CorrectMaxCoverage

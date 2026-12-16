@@ -26,7 +26,7 @@ proves that their output dominates the graph, for `reverseDelete` (the four mode
 * `mediumDegreeWitness` returns the empty set when no vertex has degree at most `avgThreshold`;
   a graph with a vertex has one (`exists_low_degree`), so `mediumDegreeWitness_dominating`.
 
-`maxCoverage` is in `Vega.CorrectCover`.
+`maxCoverage` is in `Vega.CorrectMaxCoverage`.
 -/
 
 namespace Vega
