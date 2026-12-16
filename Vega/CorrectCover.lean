@@ -77,7 +77,7 @@ theorem bex_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : Li
   show z ∈ Function.update st.buckets st.top rest (st.gain z)
   rw [Function.update_apply]
   by_cases hg : st.gain z = st.top
-  · rw [if_pos hg]
+  · rw [ite_eq_left hg]
     have h4 : z ∈ c :: rest := by
       rw [← hb]
       rw [hg] at h3
@@ -91,7 +91,7 @@ theorem bex_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : Li
         rw [← h5]
         exact hg
     · exact h5
-  · rw [if_neg hg]
+  · rw [ite_eq_right hg]
     exact h3
 
 theorem bex_down {V : Type*} (st : CovState V) (h0 : st.top ≠ 0) (hb : st.buckets st.top = [])
@@ -121,11 +121,11 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
     intro st o sp k h hB
     simp only [popNext] at h
     by_cases h0 : st.top = 0
-    · rw [if_pos h0] at h
+    · rw [ite_eq_left h0] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact ⟨rfl, rfl, rfl, hB⟩
-    · rw [if_neg h0] at h
+    · rw [ite_eq_right h0] at h
       rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
       · simp only [hb] at h
         rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
@@ -135,7 +135,7 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
         exact ⟨a1, a2, a3, a4⟩
       · simp only [hb] at h
         by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
-        · rw [if_pos hc] at h
+        · rw [ite_eq_left hc] at h
           rcases hr : popNext f
               { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
           simp only [hr, Prod.mk.injEq] at h
@@ -143,7 +143,7 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
           obtain ⟨a1, a2, a3, a4⟩ :=
             ih _ _ _ _ hr (bex_pop st c rest hb none hB (Or.inr hc))
           exact ⟨a1, a2, a3, a4⟩
-        · rw [if_neg hc] at h
+        · rw [ite_eq_right hc] at h
           simp only [Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
           exact ⟨rfl, rfl, rfl,
@@ -162,11 +162,11 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
     intro st sp k h hlt
     simp only [popNext] at h
     by_cases h0 : st.top = 0
-    · rw [if_pos h0] at h
+    · rw [ite_eq_left h0] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨_, rfl, _⟩ := h
       exact h0
-    · rw [if_neg h0] at h
+    · rw [ite_eq_right h0] at h
       rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
       · simp only [hb] at h
         rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
@@ -180,7 +180,7 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
       · simp only [hb] at h
         have hp := covPhi_pop st c rest hb
         by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
-        · rw [if_pos hc] at h
+        · rw [ite_eq_left hc] at h
           rcases hr : popNext f
               { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
           simp only [hr, Prod.mk.injEq] at h
@@ -188,7 +188,7 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
           refine ih _ _ _ hr ?_
           show covPhi { st with buckets := Function.update st.buckets st.top rest } + st.top < f
           omega
-        · rw [if_neg hc] at h
+        · rw [ite_eq_right hc] at h
           exact absurd h (by simp)
 
 theorem decStep_gain {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : CovState V)
@@ -230,7 +230,7 @@ theorem decStep_B {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : C
       rw [hgx]
       have hb1 := hb.1
       refine ⟨by omega, ?_⟩
-      rw [Function.update_apply, if_pos rfl, hxz]
+      rw [Function.update_apply, ite_eq_left rfl, hxz]
       simp
     · have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain x := by
         simp [Function.update_apply, hxz]
@@ -309,19 +309,19 @@ theorem decLoop_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
           rw [← hxz]
           exact hx'
         have hmem : x ∈ z :: zs := by simp [hxz]
-        rw [if_pos hmem] at e
-        rw [if_pos ⟨hxz, hzs⟩] at eg
-        rw [if_neg hxs, eg]
+        rw [ite_eq_left hmem] at e
+        rw [ite_eq_left ⟨hxz, hzs⟩] at eg
+        rw [ite_eq_right hxs, eg]
         omega
-      · rw [if_neg (fun hc => hxz hc.1)] at eg
+      · rw [ite_eq_right (fun hc => hxz hc.1)] at eg
         by_cases hx2 : x ∈ zs
         · have hmem : x ∈ z :: zs := by simp [hx2]
-          rw [if_pos hmem] at e
-          rw [if_pos hx2, eg]
+          rw [ite_eq_left hmem] at e
+          rw [ite_eq_left hx2, eg]
           exact e
         · have hmem : ¬ x ∈ z :: zs := by simp [hxz, hx2]
-          rw [if_neg hmem] at e
-          rw [if_neg hx2, eg]
+          rw [ite_eq_right hmem] at e
+          rw [ite_eq_right hx2, eg]
           exact e
     exact ih s1 s2 a2 h2 hnd'.2 hSl1 hB1
 
@@ -331,14 +331,14 @@ theorem card_filter_erase {V : Type*} [DecidableEq V] (A U : Finset V) (w : V) :
     (A.filter (fun x => x ∈ U.erase w)).card + (if w ∈ A ∧ w ∈ U then 1 else 0) =
       (A.filter (fun x => x ∈ U)).card := by
   by_cases h : w ∈ A ∧ w ∈ U
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have hs : A.filter (fun x => x ∈ U.erase w) = (A.filter (fun x => x ∈ U)).erase w := by
       ext y
       simp only [Finset.mem_filter, Finset.mem_erase]
       tauto
     rw [hs]
     exact Finset.card_erase_add_one (Finset.mem_filter.mpr ⟨h.1, h.2⟩)
-  · rw [if_neg h, add_zero]
+  · rw [ite_eq_right h, add_zero]
     apply congrArg Finset.card
     apply Finset.filter_congr
     intro y hy
@@ -369,13 +369,13 @@ theorem wStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     by_cases hzw : z ∈ cn G w
     · have hwz : w ∈ cn G z := (mem_cn_comm G z w).mp hzw
       have hm : z ∈ (cn G w).toList := Finset.mem_toList.mpr hzw
-      rw [if_pos hm]
-      rw [if_pos ⟨hwz, hw⟩] at hc
+      rw [ite_eq_left hm]
+      rw [ite_eq_left ⟨hwz, hw⟩] at hc
       omega
     · have hwz : w ∉ cn G z := fun h' => hzw ((mem_cn_comm G z w).mpr h')
       have hm : z ∉ (cn G w).toList := fun h' => hzw (Finset.mem_toList.mp h')
-      rw [if_neg hm]
-      rw [if_neg (fun h' => hwz h'.1)] at hc
+      rw [ite_eq_right hm]
+      rw [ite_eq_right (fun h' => hwz h'.1)] at hc
       omega
   have hB0 : CovBex none ({ st with und := st.und.erase w } : CovState V) :=
     fun z hz hex h1 => hB z hz hex h1
@@ -467,9 +467,21 @@ theorem selectVertex_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGrap
       ((x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) ∨ x ∈ cn G s) := by
     rw [mem_cn]
     simp only [Finset.mem_insert, exists_eq_or_imp]
-    tauto
-  rw [c1', e1]
-  tauto
+    constructor
+    · rintro ((h | h) | h | h)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inr (Or.inr h)
+      · exact Or.inl (Or.inr h)
+    · rintro ((h | h) | h | h)
+      · exact Or.inl (Or.inr h)
+      · exact Or.inr (Or.inr h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inr (Or.inl h)
+  rw [c1', e1, e4, e3, e2]
+  generalize (x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) = P
+  generalize x ∈ cn G s = Q
+  by_cases hP : P <;> by_cases hQ : Q <;> simp [hP, hQ]
 
 theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] :
@@ -487,7 +499,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
     intro st D b h hR hL hB hc
     simp only [coverRun] at h
     by_cases hu : st.und = ∅
-    · rw [if_pos hu] at h
+    · rw [ite_eq_left hu] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, _⟩ := h
       unfold IsDominating
@@ -496,7 +508,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
       have hx := (hR v).mpr hv
       rw [hu] at hx
       simp at hx
-    · rw [if_neg hu] at h
+    · rw [ite_eq_right hu] at h
       rcases hp : popNext (covPhi st + st.top + 1) st with ⟨o, sp, k⟩
       obtain ⟨a1, a2, a3, a4⟩ := popNext_inv _ st o sp k hp hB
       rw [hp] at h
@@ -539,7 +551,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
           exact this
         obtain ⟨d1, d2, d3, d4, d5⟩ := selectVertex_inv G s sp st' a hs hR' hL' a4
         have hcard : Fintype.card V < f + st'.sel.card := by
-          rw [d1, Finset.card_insert_eq_ite, if_neg hsn', a2]
+          rw [d1, Finset.card_insert_eq_ite, ite_eq_right hsn', a2]
           omega
         exact ih st' _ b' hr d3 d4 d5 hcard
 

@@ -488,4 +488,28 @@ theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
     PEqNP := by
   exact Vega.thm_main_furones_with RunsIn RunsInVC PEqNP hVC hcl ex c d hex hF hratio
 
+/-- Proposition `prop:certificate`, item 1: every matching of `G` has at most as many edges as every vertex cover of `G` has vertices. -/
+theorem matching_card_le_cover {V : Type*} (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (C : Finset V) (hC : IsVertexCover G C) : M.card ≤ C.card := by
+  exact Vega.matching_card_le_cover G M hM C hC
+
+/-- Proposition `prop:certificate`, item 2: every matching of `G` has at most as many edges as every dominating set of the cover graph of `G` has vertices. -/
+theorem matching_card_le_dominating {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (M : Finset (Sym2 V)) (hM : IsMatchingSet G M) (D : Finset (V ⊕ G.edgeSet))
+    (hD : IsDominating (coverGraph G) D) : M.card ≤ D.card := by
+  exact Vega.matching_card_le_dominating G M hM D hD
+
+/-- Proposition `prop:certificate`, item 3: a set `S` with `|S| ≤ c |M|` for a matching `M` of `G` has at most `c` times the vertices of every dominating set of the cover graph of `G`. -/
+theorem ratio_of_matching {V : Type*} [DecidableEq V] (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (S : Finset (V ⊕ G.edgeSet)) (c : ℝ) (hc : 0 ≤ c)
+    (hS : (S.card : ℝ) ≤ c * M.card) :
+    ∀ D : Finset (V ⊕ G.edgeSet), IsDominating (coverGraph G) D → (S.card : ℝ) ≤ c * D.card := by
+  exact Vega.ratio_of_matching G M hM S c hc hS
+
+open scoped Classical in
+/-- Proposition `prop:certificate`, last claim: the output of Furones is no larger than the greedy `maxCoverage`. -/
+theorem furonesAlg_le_maxCoverage (n : ℕ) (G : SimpleGraph (Fin n)) :
+    (furonesAlg n G).card ≤ (maxCoverage G).1.card := by
+  exact Vega.furonesAlg_le_maxCoverage n G
+
 end Vega.Public

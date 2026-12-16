@@ -254,6 +254,11 @@ modules:
     status: formalized_from_hypotheses
     notes: "furonesAlg (the eight strategies of Vega.Metered* that return a set, each proved dominating in Vega.Correct and Vega.CorrectCover, the smallest returned; ExtraSet and furonesAlgWith add strategies given by a dominating set and a number of steps) and furonesSteps; furonesAlg_portfolio, furonesSteps_le, furonesSteps_bound, furones_polyOf and thm_main_furones are proved; FuronesRuns (a program whose metered steps are at most T n runs in T) is the hypothesis. The strategies c0 with the guided family, baker, the swap searches and the cascade are not in furonesAlg."
 
+  - name: Vega.Certificate
+    path: Vega/Certificate.lean
+    status: formalized
+    notes: "matching_card_le_cover, matching_card_le_dominating and ratio_of_matching (a matching certifies the ratio on the cover graph without an optimum), furonesAlg_le_each and furonesAlg_le_maxCoverage (the output of Furones is no larger than the set of each strategy)."
+
 unformalized_in_lean:
   - That the Python code of a strategy is the program or the list of operations that Lean defines for it (read from the code and measured by furones/steps.py)
   - The steps of baker_ptas (the cited bound BakerSteps is a hypothesis), and the construction of the auxiliary graph, whose steps are a list of operations

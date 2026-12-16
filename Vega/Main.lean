@@ -121,7 +121,7 @@ theorem cover_isDominating {V : Type*} (G : SimpleGraph V) (C : Finset V)
 replaced by one of its ends. -/
 noncomputable def toCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
     (D : Finset (V ⊕ G.edgeSet)) : Finset V :=
-  D.image (Sum.elim id (fun e => endOf (e : Sym2 V)))
+  D.image (Sum.elim id (fun e : G.edgeSet => endOf (e : Sym2 V)))
 
 theorem toCover_card {V : Type*} [DecidableEq V] (G : SimpleGraph V)
     (D : Finset (V ⊕ G.edgeSet)) : (toCover G D).card ≤ D.card :=

@@ -7717,7 +7717,7 @@ theorem cover_isDominating {V : Type*} (G : SimpleGraph V) (C : Finset V)
 replaced by one of its ends. -/
 noncomputable def toCover {V : Type*} [DecidableEq V] (G : SimpleGraph V)
     (D : Finset (V ⊕ G.edgeSet)) : Finset V :=
-  D.image (Sum.elim id (fun e => endOf (e : Sym2 V)))
+  D.image (Sum.elim id (fun e : G.edgeSet => endOf (e : Sym2 V)))
 
 theorem toCover_card {V : Type*} [DecidableEq V] (G : SimpleGraph V)
     (D : Finset (V ⊕ G.edgeSet)) : (toCover G D).card ≤ D.card :=
@@ -8240,7 +8240,7 @@ theorem cntOf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     cntOf G (S.erase v) u = if u ∈ cn G v then cntOf G S u - 1 else cntOf G S u := by
   unfold cntOf
   by_cases hu : u ∈ cn G v
-  · rw [if_pos hu]
+  · rw [ite_eq_left hu]
     have hvu : v ∈ cn G u := (mem_cn_comm G u v).1 hu
     have h2 : (cn G u).filter (fun x => x ∈ S.erase v) =
         ((cn G u).filter (fun x => x ∈ S)).erase v := by
@@ -8248,7 +8248,7 @@ theorem cntOf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
       simp only [Finset.mem_filter, Finset.mem_erase]
       tauto
     rw [h2, Finset.card_erase_of_mem (Finset.mem_filter.2 ⟨hvu, hv⟩)]
-  · rw [if_neg hu]
+  · rw [ite_eq_right hu]
     have hvu : v ∉ cn G u := fun h => hu ((mem_cn_comm G u v).2 h)
     congr 1
     apply Finset.filter_congr
@@ -8269,7 +8269,7 @@ theorem cntOf_univ {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     rw [SimpleGraph.mem_neighborFinset]
     exact G.irrefl
   unfold cn
-  rw [Finset.card_insert_eq_ite, if_neg hn, SimpleGraph.card_neighborFinset_eq_degree]
+  rw [Finset.card_insert_eq_ite, ite_eq_right hn, SimpleGraph.card_neighborFinset_eq_degree]
 
 /-- The invariant of the deletion loop: the table is the number of selected vertices in each
 closed neighbourhood, and each count is at least one. -/
@@ -8283,20 +8283,20 @@ theorem delStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
   unfold delStep
   by_cases hv : v ∈ a.1
   · by_cases hall : ∀ u ∈ cn G v, 2 ≤ a.2 u
-    · rw [if_pos hv, if_pos hall]
+    · rw [ite_eq_left hv, ite_eq_left hall]
       refine ⟨fun u => ?_, fun u => ?_⟩
       · show (if u ∈ cn G v then a.2 u - 1 else a.2 u) = cntOf G (a.1.erase v) u
         rw [cntOf_erase G a.1 v u hv, h.1 u]
       · show 1 ≤ (if u ∈ cn G v then a.2 u - 1 else a.2 u)
         by_cases hu : u ∈ cn G v
-        · rw [if_pos hu]
+        · rw [ite_eq_left hu]
           have h2 := hall u hu
           omega
-        · rw [if_neg hu]
+        · rw [ite_eq_right hu]
           exact h.2 u
-    · rw [if_pos hv, if_neg hall]
+    · rw [ite_eq_left hv, ite_eq_right hall]
       exact h
-  · rw [if_neg hv]
+  · rw [ite_eq_right hv]
     exact h
 
 /-- Deleting redundant vertices keeps a dominating set dominating. -/
@@ -8336,13 +8336,13 @@ theorem cdStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     CdInv G (cdStep G a v).1 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     exact h
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact h
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       intro u hu
       show u ∈ insert v a.1 ∨ ∃ x ∈ insert v a.1, G.Adj x u
       have hu' : u ∈ a.2 ∪ cn G v := hu
@@ -8361,28 +8361,28 @@ theorem cdStep_mono {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     x ∈ (cdStep G a v).1.2 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     exact hx
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact hx
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       exact Finset.mem_union_left _ hx
 
 theorem cdStep_new {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (a : Finset V × Finset V) (v : V) : v ∈ (cdStep G a v).1.2 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     show v ∈ a.2
     rw [Finset.eq_univ_of_card a.2 h1]
     exact Finset.mem_univ v
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact h2 v ((mem_cn G v v).2 (Or.inl rfl))
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       exact Finset.mem_union_right _ ((mem_cn G v v).2 (Or.inl rfl))
 
 /-- A sweep over a list that contains every vertex returns a dominating set. -/
@@ -8529,7 +8529,7 @@ theorem bex_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : Li
   show z ∈ Function.update st.buckets st.top rest (st.gain z)
   rw [Function.update_apply]
   by_cases hg : st.gain z = st.top
-  · rw [if_pos hg]
+  · rw [ite_eq_left hg]
     have h4 : z ∈ c :: rest := by
       rw [← hb]
       rw [hg] at h3
@@ -8543,7 +8543,7 @@ theorem bex_pop {V : Type*} [DecidableEq V] (st : CovState V) (c : V) (rest : Li
         rw [← h5]
         exact hg
     · exact h5
-  · rw [if_neg hg]
+  · rw [ite_eq_right hg]
     exact h3
 
 theorem bex_down {V : Type*} (st : CovState V) (h0 : st.top ≠ 0) (hb : st.buckets st.top = [])
@@ -8573,11 +8573,11 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
     intro st o sp k h hB
     simp only [popNext] at h
     by_cases h0 : st.top = 0
-    · rw [if_pos h0] at h
+    · rw [ite_eq_left h0] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, rfl, rfl⟩ := h
       exact ⟨rfl, rfl, rfl, hB⟩
-    · rw [if_neg h0] at h
+    · rw [ite_eq_right h0] at h
       rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
       · simp only [hb] at h
         rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
@@ -8587,7 +8587,7 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
         exact ⟨a1, a2, a3, a4⟩
       · simp only [hb] at h
         by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
-        · rw [if_pos hc] at h
+        · rw [ite_eq_left hc] at h
           rcases hr : popNext f
               { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
           simp only [hr, Prod.mk.injEq] at h
@@ -8595,7 +8595,7 @@ theorem popNext_inv {V : Type*} [DecidableEq V] :
           obtain ⟨a1, a2, a3, a4⟩ :=
             ih _ _ _ _ hr (bex_pop st c rest hb none hB (Or.inr hc))
           exact ⟨a1, a2, a3, a4⟩
-        · rw [if_neg hc] at h
+        · rw [ite_eq_right hc] at h
           simp only [Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
           exact ⟨rfl, rfl, rfl,
@@ -8614,11 +8614,11 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
     intro st sp k h hlt
     simp only [popNext] at h
     by_cases h0 : st.top = 0
-    · rw [if_pos h0] at h
+    · rw [ite_eq_left h0] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨_, rfl, _⟩ := h
       exact h0
-    · rw [if_neg h0] at h
+    · rw [ite_eq_right h0] at h
       rcases hb : st.buckets st.top with _ | ⟨c, rest⟩
       · simp only [hb] at h
         rcases hr : popNext f { st with top := st.top - 1 } with ⟨o', sp', k'⟩
@@ -8632,7 +8632,7 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
       · simp only [hb] at h
         have hp := covPhi_pop st c rest hb
         by_cases hc : c ∈ st.sel ∨ st.gain c ≠ st.top
-        · rw [if_pos hc] at h
+        · rw [ite_eq_left hc] at h
           rcases hr : popNext f
               { st with buckets := Function.update st.buckets st.top rest } with ⟨o', sp', k'⟩
           simp only [hr, Prod.mk.injEq] at h
@@ -8640,7 +8640,7 @@ theorem popNext_none {V : Type*} [DecidableEq V] :
           refine ih _ _ _ hr ?_
           show covPhi { st with buckets := Function.update st.buckets st.top rest } + st.top < f
           omega
-        · rw [if_neg hc] at h
+        · rw [ite_eq_right hc] at h
           exact absurd h (by simp)
 
 theorem decStep_gain {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : CovState V)
@@ -8682,7 +8682,7 @@ theorem decStep_B {V : Type*} [DecidableEq V] (st : CovState V) (z : V) (st' : C
       rw [hgx]
       have hb1 := hb.1
       refine ⟨by omega, ?_⟩
-      rw [Function.update_apply, if_pos rfl, hxz]
+      rw [Function.update_apply, ite_eq_left rfl, hxz]
       simp
     · have hgx : Function.update st.gain z (st.gain z - 1) x = st.gain x := by
         simp [Function.update_apply, hxz]
@@ -8761,19 +8761,19 @@ theorem decLoop_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
           rw [← hxz]
           exact hx'
         have hmem : x ∈ z :: zs := by simp [hxz]
-        rw [if_pos hmem] at e
-        rw [if_pos ⟨hxz, hzs⟩] at eg
-        rw [if_neg hxs, eg]
+        rw [ite_eq_left hmem] at e
+        rw [ite_eq_left ⟨hxz, hzs⟩] at eg
+        rw [ite_eq_right hxs, eg]
         omega
-      · rw [if_neg (fun hc => hxz hc.1)] at eg
+      · rw [ite_eq_right (fun hc => hxz hc.1)] at eg
         by_cases hx2 : x ∈ zs
         · have hmem : x ∈ z :: zs := by simp [hx2]
-          rw [if_pos hmem] at e
-          rw [if_pos hx2, eg]
+          rw [ite_eq_left hmem] at e
+          rw [ite_eq_left hx2, eg]
           exact e
         · have hmem : ¬ x ∈ z :: zs := by simp [hxz, hx2]
-          rw [if_neg hmem] at e
-          rw [if_neg hx2, eg]
+          rw [ite_eq_right hmem] at e
+          rw [ite_eq_right hx2, eg]
           exact e
     exact ih s1 s2 a2 h2 hnd'.2 hSl1 hB1
 
@@ -8783,14 +8783,14 @@ theorem card_filter_erase {V : Type*} [DecidableEq V] (A U : Finset V) (w : V) :
     (A.filter (fun x => x ∈ U.erase w)).card + (if w ∈ A ∧ w ∈ U then 1 else 0) =
       (A.filter (fun x => x ∈ U)).card := by
   by_cases h : w ∈ A ∧ w ∈ U
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     have hs : A.filter (fun x => x ∈ U.erase w) = (A.filter (fun x => x ∈ U)).erase w := by
       ext y
       simp only [Finset.mem_filter, Finset.mem_erase]
       tauto
     rw [hs]
     exact Finset.card_erase_add_one (Finset.mem_filter.mpr ⟨h.1, h.2⟩)
-  · rw [if_neg h, add_zero]
+  · rw [ite_eq_right h, add_zero]
     apply congrArg Finset.card
     apply Finset.filter_congr
     intro y hy
@@ -8821,13 +8821,13 @@ theorem wStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     by_cases hzw : z ∈ cn G w
     · have hwz : w ∈ cn G z := (mem_cn_comm G z w).mp hzw
       have hm : z ∈ (cn G w).toList := Finset.mem_toList.mpr hzw
-      rw [if_pos hm]
-      rw [if_pos ⟨hwz, hw⟩] at hc
+      rw [ite_eq_left hm]
+      rw [ite_eq_left ⟨hwz, hw⟩] at hc
       omega
     · have hwz : w ∉ cn G z := fun h' => hzw ((mem_cn_comm G z w).mpr h')
       have hm : z ∉ (cn G w).toList := fun h' => hzw (Finset.mem_toList.mp h')
-      rw [if_neg hm]
-      rw [if_neg (fun h' => hwz h'.1)] at hc
+      rw [ite_eq_right hm]
+      rw [ite_eq_right (fun h' => hwz h'.1)] at hc
       omega
   have hB0 : CovBex none ({ st with und := st.und.erase w } : CovState V) :=
     fun z hz hex h1 => hB z hz hex h1
@@ -8919,9 +8919,21 @@ theorem selectVertex_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGrap
       ((x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) ∨ x ∈ cn G s) := by
     rw [mem_cn]
     simp only [Finset.mem_insert, exists_eq_or_imp]
-    tauto
-  rw [c1', e1]
-  tauto
+    constructor
+    · rintro ((h | h) | h | h)
+      · exact Or.inr (Or.inl h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inr (Or.inr h)
+      · exact Or.inl (Or.inr h)
+    · rintro ((h | h) | h | h)
+      · exact Or.inl (Or.inr h)
+      · exact Or.inr (Or.inr h)
+      · exact Or.inl (Or.inl h)
+      · exact Or.inr (Or.inl h)
+  rw [c1', e1, e4, e3, e2]
+  generalize (x ∈ sp.sel ∨ ∃ y ∈ sp.sel, G.Adj y x) = P
+  generalize x ∈ cn G s = Q
+  by_cases hP : P <;> by_cases hQ : Q <;> simp [hP, hQ]
 
 theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] :
@@ -8939,7 +8951,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
     intro st D b h hR hL hB hc
     simp only [coverRun] at h
     by_cases hu : st.und = ∅
-    · rw [if_pos hu] at h
+    · rw [ite_eq_left hu] at h
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, _⟩ := h
       unfold IsDominating
@@ -8948,7 +8960,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
       have hx := (hR v).mpr hv
       rw [hu] at hx
       simp at hx
-    · rw [if_neg hu] at h
+    · rw [ite_eq_right hu] at h
       rcases hp : popNext (covPhi st + st.top + 1) st with ⟨o, sp, k⟩
       obtain ⟨a1, a2, a3, a4⟩ := popNext_inv _ st o sp k hp hB
       rw [hp] at h
@@ -8991,7 +9003,7 @@ theorem coverRun_dominating {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleG
           exact this
         obtain ⟨d1, d2, d3, d4, d5⟩ := selectVertex_inv G s sp st' a hs hR' hL' a4
         have hcard : Fintype.card V < f + st'.sel.card := by
-          rw [d1, Finset.card_insert_eq_ite, if_neg hsn', a2]
+          rw [d1, Finset.card_insert_eq_ite, ite_eq_right hsn', a2]
           omega
         exact ih st' _ b' hr d3 d4 d5 hcard
 
@@ -9301,6 +9313,88 @@ theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
   thm_main_timed RunsIn RunsInVC PEqNP hVC hcl (furonesAlgWith ex)
     (furonesWith_polyOf RunsIn ex c d hex hF)
     (fun n G => ⟨furonesListWith ex G, furonesAlgWith_portfolio ex n G⟩) hratio
+
+end Vega
+
+/-!
+# A matching certifies the ratio, and Furones is no larger than each strategy
+
+Every matching of a graph `G` is no larger than every vertex cover of `G`
+(`matching_card_le_cover`), hence no larger than every dominating set of the cover graph of `G`
+(`matching_card_le_dominating`). So a set `S` with `|S| ≤ c |M|` for a matching `M` has
+`|S| ≤ c |D|` for every dominating set `D` of the cover graph (`ratio_of_matching`); no optimum is
+needed to certify a ratio. `furonesAlg_le_maxCoverage` and `furonesAlg_le_each` state that the
+output of Furones is no larger than the set of each of its strategies, in particular the greedy
+`maxCoverage`.
+-/
+
+namespace Vega
+
+/-- `M` is a matching of `G`: a set of edges of `G`, no two of which share an end. -/
+def IsMatchingSet {V : Type*} (G : SimpleGraph V) (M : Finset (Sym2 V)) : Prop :=
+  (∀ e ∈ M, e ∈ G.edgeSet) ∧ ∀ e ∈ M, ∀ f ∈ M, ∀ v, v ∈ e → v ∈ f → e = f
+
+/-- A vertex cover contains an end of every edge. -/
+theorem exists_end_in_cover {V : Type*} (G : SimpleGraph V) (C : Finset V)
+    (hC : IsVertexCover G C) : ∀ e : Sym2 V, e ∈ G.edgeSet → ∃ a, a ∈ C ∧ a ∈ e := by
+  intro e
+  refine Sym2.ind ?_ e
+  intro a b hab
+  rcases hC a b ((SimpleGraph.mem_edgeSet G).1 hab) with h | h
+  · exact ⟨a, h, Sym2.mem_mk_left a b⟩
+  · exact ⟨b, h, Sym2.mem_mk_right a b⟩
+
+/-- An end of `e` in `C`, when there is one. -/
+noncomputable def endIn {V : Type*} (C : Finset V) (e : Sym2 V) : V :=
+  open scoped Classical in
+  if h : ∃ a, a ∈ C ∧ a ∈ e then Classical.choose h else endOf e
+
+theorem endIn_spec {V : Type*} (C : Finset V) (e : Sym2 V) (h : ∃ a, a ∈ C ∧ a ∈ e) :
+    endIn C e ∈ C ∧ endIn C e ∈ e := by
+  classical
+  unfold endIn
+  rw [dif_pos h]
+  exact Classical.choose_spec h
+
+/-- Every matching of `G` has at most as many edges as every vertex cover of `G` has vertices. -/
+theorem matching_card_le_cover {V : Type*} (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (C : Finset V) (hC : IsVertexCover G C) : M.card ≤ C.card := by
+  have hf : ∀ e ∈ M, endIn C e ∈ C ∧ endIn C e ∈ e := fun e he =>
+    endIn_spec C e (exists_end_in_cover G C hC e (hM.1 e he))
+  refine Finset.card_le_card_of_injOn (endIn C) (fun e he => (hf e he).1) ?_
+  intro e he e' he' hee
+  exact hM.2 e he e' he' (endIn C e) (hf e he).2 (by rw [hee]; exact (hf e' he').2)
+
+/-- Every matching of `G` has at most as many edges as every dominating set of the cover graph
+of `G` has vertices. -/
+theorem matching_card_le_dominating {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (M : Finset (Sym2 V)) (hM : IsMatchingSet G M) (D : Finset (V ⊕ G.edgeSet))
+    (hD : IsDominating (coverGraph G) D) : M.card ≤ D.card :=
+  (matching_card_le_cover G M hM (toCover G D) (toCover_isVertexCover G D hD)).trans
+    (toCover_card G D)
+
+/-- A set `S` with `|S| ≤ c |M|` for a matching `M` of `G` has at most `c` times the vertices of
+every dominating set of the cover graph of `G`. -/
+theorem ratio_of_matching {V : Type*} [DecidableEq V] (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (S : Finset (V ⊕ G.edgeSet)) (c : ℝ) (hc : 0 ≤ c)
+    (hS : (S.card : ℝ) ≤ c * M.card) :
+    ∀ D : Finset (V ⊕ G.edgeSet), IsDominating (coverGraph G) D → (S.card : ℝ) ≤ c * D.card := by
+  intro D hD
+  exact hS.trans (mul_le_mul_of_nonneg_left
+    (Nat.cast_le.2 (matching_card_le_dominating G M hM D hD)) hc)
+
+/-- The output of Furones is no larger than the set of each strategy of the model. -/
+theorem furonesAlg_le_each (n : ℕ) (G : SimpleGraph (Fin n)) :
+    ∀ C ∈ furonesList G, (furonesAlg n G).card ≤ C.card :=
+  (furonesAlg_portfolio n G).2.2
+
+open scoped Classical in
+/-- The output of Furones is no larger than the greedy `maxCoverage`. -/
+theorem furonesAlg_le_maxCoverage (n : ℕ) (G : SimpleGraph (Fin n)) :
+    (furonesAlg n G).card ≤ (maxCoverage G).1.card := by
+  apply furonesAlg_le_each
+  unfold furonesList
+  simp
 
 end Vega
 
@@ -9787,5 +9881,29 @@ theorem thm_main_furones_with (RunsIn : DSAlg → (ℕ → ℕ) → Prop)
         ((furonesAlgWith ex m H).card : ℝ) ≤ (2 - ε) * D.card) :
     PEqNP := by
   exact Vega.thm_main_furones_with RunsIn RunsInVC PEqNP hVC hcl ex c d hex hF hratio
+
+/-- Proposition `prop:certificate`, item 1: every matching of `G` has at most as many edges as every vertex cover of `G` has vertices. -/
+theorem matching_card_le_cover {V : Type*} (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (C : Finset V) (hC : IsVertexCover G C) : M.card ≤ C.card := by
+  exact Vega.matching_card_le_cover G M hM C hC
+
+/-- Proposition `prop:certificate`, item 2: every matching of `G` has at most as many edges as every dominating set of the cover graph of `G` has vertices. -/
+theorem matching_card_le_dominating {V : Type*} [DecidableEq V] (G : SimpleGraph V)
+    (M : Finset (Sym2 V)) (hM : IsMatchingSet G M) (D : Finset (V ⊕ G.edgeSet))
+    (hD : IsDominating (coverGraph G) D) : M.card ≤ D.card := by
+  exact Vega.matching_card_le_dominating G M hM D hD
+
+/-- Proposition `prop:certificate`, item 3: a set `S` with `|S| ≤ c |M|` for a matching `M` of `G` has at most `c` times the vertices of every dominating set of the cover graph of `G`. -/
+theorem ratio_of_matching {V : Type*} [DecidableEq V] (G : SimpleGraph V) (M : Finset (Sym2 V))
+    (hM : IsMatchingSet G M) (S : Finset (V ⊕ G.edgeSet)) (c : ℝ) (hc : 0 ≤ c)
+    (hS : (S.card : ℝ) ≤ c * M.card) :
+    ∀ D : Finset (V ⊕ G.edgeSet), IsDominating (coverGraph G) D → (S.card : ℝ) ≤ c * D.card := by
+  exact Vega.ratio_of_matching G M hM S c hc hS
+
+open scoped Classical in
+/-- Proposition `prop:certificate`, last claim: the output of Furones is no larger than the greedy `maxCoverage`. -/
+theorem furonesAlg_le_maxCoverage (n : ℕ) (G : SimpleGraph (Fin n)) :
+    (furonesAlg n G).card ≤ (maxCoverage G).1.card := by
+  exact Vega.furonesAlg_le_maxCoverage n G
 
 end Vega.Public

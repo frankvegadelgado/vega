@@ -134,7 +134,7 @@ theorem cntOf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     cntOf G (S.erase v) u = if u ∈ cn G v then cntOf G S u - 1 else cntOf G S u := by
   unfold cntOf
   by_cases hu : u ∈ cn G v
-  · rw [if_pos hu]
+  · rw [ite_eq_left hu]
     have hvu : v ∈ cn G u := (mem_cn_comm G u v).1 hu
     have h2 : (cn G u).filter (fun x => x ∈ S.erase v) =
         ((cn G u).filter (fun x => x ∈ S)).erase v := by
@@ -142,7 +142,7 @@ theorem cntOf_erase {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
       simp only [Finset.mem_filter, Finset.mem_erase]
       tauto
     rw [h2, Finset.card_erase_of_mem (Finset.mem_filter.2 ⟨hvu, hv⟩)]
-  · rw [if_neg hu]
+  · rw [ite_eq_right hu]
     have hvu : v ∉ cn G u := fun h => hu ((mem_cn_comm G u v).2 h)
     congr 1
     apply Finset.filter_congr
@@ -163,7 +163,7 @@ theorem cntOf_univ {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     rw [SimpleGraph.mem_neighborFinset]
     exact G.irrefl
   unfold cn
-  rw [Finset.card_insert_eq_ite, if_neg hn, SimpleGraph.card_neighborFinset_eq_degree]
+  rw [Finset.card_insert_eq_ite, ite_eq_right hn, SimpleGraph.card_neighborFinset_eq_degree]
 
 /-- The invariant of the deletion loop: the table is the number of selected vertices in each
 closed neighbourhood, and each count is at least one. -/
@@ -177,20 +177,20 @@ theorem delStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
   unfold delStep
   by_cases hv : v ∈ a.1
   · by_cases hall : ∀ u ∈ cn G v, 2 ≤ a.2 u
-    · rw [if_pos hv, if_pos hall]
+    · rw [ite_eq_left hv, ite_eq_left hall]
       refine ⟨fun u => ?_, fun u => ?_⟩
       · show (if u ∈ cn G v then a.2 u - 1 else a.2 u) = cntOf G (a.1.erase v) u
         rw [cntOf_erase G a.1 v u hv, h.1 u]
       · show 1 ≤ (if u ∈ cn G v then a.2 u - 1 else a.2 u)
         by_cases hu : u ∈ cn G v
-        · rw [if_pos hu]
+        · rw [ite_eq_left hu]
           have h2 := hall u hu
           omega
-        · rw [if_neg hu]
+        · rw [ite_eq_right hu]
           exact h.2 u
-    · rw [if_pos hv, if_neg hall]
+    · rw [ite_eq_left hv, ite_eq_right hall]
       exact h
-  · rw [if_neg hv]
+  · rw [ite_eq_right hv]
     exact h
 
 /-- Deleting redundant vertices keeps a dominating set dominating. -/
@@ -230,13 +230,13 @@ theorem cdStep_inv {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     CdInv G (cdStep G a v).1 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     exact h
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact h
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       intro u hu
       show u ∈ insert v a.1 ∨ ∃ x ∈ insert v a.1, G.Adj x u
       have hu' : u ∈ a.2 ∪ cn G v := hu
@@ -255,28 +255,28 @@ theorem cdStep_mono {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     x ∈ (cdStep G a v).1.2 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     exact hx
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact hx
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       exact Finset.mem_union_left _ hx
 
 theorem cdStep_new {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] (a : Finset V × Finset V) (v : V) : v ∈ (cdStep G a v).1.2 := by
   unfold cdStep
   by_cases h1 : a.2.card = Fintype.card V
-  · rw [if_pos h1]
+  · rw [ite_eq_left h1]
     show v ∈ a.2
     rw [Finset.eq_univ_of_card a.2 h1]
     exact Finset.mem_univ v
-  · rw [if_neg h1]
+  · rw [ite_eq_right h1]
     by_cases h2 : ∀ u ∈ cn G v, u ∈ a.2
-    · rw [if_pos h2]
+    · rw [ite_eq_left h2]
       exact h2 v ((mem_cn G v v).2 (Or.inl rfl))
-    · rw [if_neg h2]
+    · rw [ite_eq_right h2]
       exact Finset.mem_union_right _ ((mem_cn G v v).2 (Or.inl rfl))
 
 /-- A sweep over a list that contains every vertex returns a dominating set. -/

@@ -39,3 +39,4 @@ public import Vega.CoverBuild
 public import Vega.FuronesModel
 public import Vega.Correct
 public import Vega.CorrectCover
+public import Vega.Certificate

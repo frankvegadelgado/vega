@@ -64,7 +64,11 @@
     "Vega.Public.furonesAlgWith_portfolio",
     "Vega.Public.furonesStepsWith_bound",
     "Vega.Public.furonesWith_polyOf",
-    "Vega.Public.thm_main_furones_with"
+    "Vega.Public.thm_main_furones_with",
+    "Vega.Public.matching_card_le_cover",
+    "Vega.Public.matching_card_le_dominating",
+    "Vega.Public.ratio_of_matching",
+    "Vega.Public.furonesAlg_le_maxCoverage"
   ],
   "definition_names": [],
   "permitted_axioms": [
