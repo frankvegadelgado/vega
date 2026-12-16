@@ -25,7 +25,7 @@ sources:
     type: manuscript
     relationship: formalizes
     authors: ["Frank Vega"]
-  - title: "An Approximate Solution to the Minimum Dominating Set Problem: The Furones Algorithm; Python package furones 0.4.0"
+  - title: "An Approximate Solution to the Minimum Dominating Set Problem: The Furones Algorithm; Python package furones 0.4.1"
     relationship: background
     authors: ["Frank Vega"]
   - title: "Analytical approach to parallel repetition"
