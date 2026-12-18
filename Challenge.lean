@@ -6648,27 +6648,22 @@ theorem coverRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGra
       omega
     · rw [ite_eq_right hu] at h
       rcases hp : popNext (covPhi st + st.top + 1) st with ⟨o, sp, k⟩
-      obtain ⟨a1, a2, a3, a4, a5⟩ := popNext_spec _ st o sp k hp
-      rw [hp] at h
       cases o with
       | none =>
-        simp only [Prod.mk.injEq] at h
+        simp only [hp, Prod.mk.injEq] at h
         obtain ⟨_, rfl⟩ := h
+        obtain ⟨h1, _, _, _, h5⟩ := popNext_spec _ st none sp k hp
         omega
       | some s =>
         rcases hs : selectVertex G s sp with ⟨st', a⟩
         rcases hr : coverRun G f st' with ⟨D', b'⟩
-        simp only [hs, hr, Prod.mk.injEq] at h
+        simp only [hp, hs, hr, Prod.mk.injEq] at h
         obtain ⟨_, rfl⟩ := h
-        have hsn : s ∉ sp.sel := by
-          rw [a2]
-          exact a4 s rfl
-        obtain ⟨c1, c2, c3⟩ := selectVertex_spec G s sp st' a hs
-        have ih' := ih st' D' b' hr
-        have hq := qf_step G sp.sel s hsn
-        rw [← c2, a2] at hq
-        have hpu : pf G sp.und = pf G st.und := by rw [a3]
-        rw [c1] at ih'
+        obtain ⟨p1, p2, p3, p4, p5⟩ := popNext_spec _ st (some s) sp k hp
+        obtain ⟨s1, s2, s3⟩ := selectVertex_spec G s sp st' a hs
+        have hqf := qf_step G sp.sel s (p4 s rfl)
+        have hih := ih st' D' b' hr
+        rw [p2, p3, s2] at hqf
         omega
 
 /-- The largest initial gain. -/

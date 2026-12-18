@@ -400,24 +400,17 @@ theorem attach_lower {V ι W : Type*} [Fintype V] [Fintype ι] [Fintype W]
       have n1 : ((i, p) : ι × W) ≠ (i, f2) := fun h => hf2p (Prod.mk.inj h).2.symm
       have n2 : ((i, p) : ι × W) ≠ (i, f3) := fun h => hf3p (Prod.mk.inj h).2.symm
       have n3 : ((i, f2) : ι × W) ≠ (i, f3) := fun h => hf3f (Prod.mk.inj h).2.symm
-      have h3 : 2 < (DR.filter (fun (p : ι × W) => p.1 = i)).card := by
-        first
-          | exact Finset.two_lt_card.mpr
-              ⟨(i, p), hmem p hpD, (i, f2), hmem f2 hf2, (i, f3), hmem f3 hf3, n1, n2, n3⟩
-          | exact Finset.two_lt_card_iff.mpr
-              ⟨(i, p), (i, f2), (i, f3), hmem p hpD, hmem f2 hf2, hmem f3 hf3, n1, n2, n3⟩
+      have h3 : 2 < (DR.filter (fun (p : ι × W) => p.1 = i)).card :=
+        Finset.two_lt_card.mpr
+          ⟨(i, p), hmem p hpD, (i, f2), hmem f2 hf2, (i, f3), hmem f3 hf3, n1, n2, n3⟩
       omega
     · have n0 : ((i, e2) : ι × W) ≠ (i, e1) := fun h => h12 (Prod.mk.inj h).2
-      have h2 : 1 < (DR.filter (fun (p : ι × W) => p.1 = i)).card := by
-        first
-          | exact Finset.one_lt_card.mpr ⟨(i, e2), hmem e2 he2, (i, e1), hmem e1 he1, n0⟩
-          | exact Finset.one_lt_card_iff.mpr ⟨(i, e2), (i, e1), hmem e2 he2, hmem e1 he1, n0⟩
+      have h2 : 1 < (DR.filter (fun (p : ι × W) => p.1 = i)).card :=
+        Finset.one_lt_card.mpr ⟨(i, e2), hmem e2 he2, (i, e1), hmem e1 he1, n0⟩
       omega
   -- counting
-  have hDRcard : DR.card = ∑ i : ι, (DR.filter (fun (p : ι × W) => p.1 = i)).card := by
-    first
-      | exact Finset.card_eq_sum_card_fiberwise (fun p _ => Finset.mem_univ p.1)
-      | exact Finset.card_eq_sum_card_fiberwise (by intro p _; simp)
+  have hDRcard : DR.card = ∑ i : ι, (DR.filter (fun (p : ι × W) => p.1 = i)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun p _ => Finset.mem_univ p.1)
   have hsum : ∑ i : ι, (2 + (if i ∈ J then 1 else 0)) ≤
       ∑ i : ι, (DR.filter (fun (p : ι × W) => p.1 = i)).card :=
     Finset.sum_le_sum (fun i _ => hfib i)
@@ -426,9 +419,7 @@ theorem attach_lower {V ι W : Type*} [Fintype V] [Fintype ι] [Fintype W]
       ext i
       exact ⟨fun h => (Finset.mem_filter.mp h).2,
         fun h => Finset.mem_filter.mpr ⟨Finset.mem_univ i, h⟩⟩
-    first
-      | rw [← Finset.card_filter, e]
-      | simp
+    rw [← Finset.card_filter, e]
   have hleft : ∑ i : ι, (2 + (if i ∈ J then 1 else 0)) = 2 * Fintype.card ι + J.card := by
     rw [Finset.sum_add_distrib, hJsum, Finset.sum_const, Finset.card_univ, smul_eq_mul]
     omega
@@ -508,9 +499,7 @@ theorem tNoTri : ∀ a b c : Fin 7,
 theorem tDeg : ∀ v : Fin 7,
     (Finset.univ.filter (fun (u : Fin 7) => tAdjB v u = true)).card =
       if v = 0 then 2 else 3 := by
-  first
-    | decide
-    | (intro v; fin_cases v <;> rfl)
+  decide
 
 /-- `TGadget` with the port `a = 0` is a gadget; `x = 1` and `z = 2` dominate it. -/
 theorem tGadget_isGadget : IsGadget TGadget (fun (q : Fin 7) => q = 0) 1 2 := by
@@ -1213,9 +1202,7 @@ theorem vdeg_regularize {V : Type*} [Fintype V] (k : ℕ) (hk : 2 ≤ k) (G : Si
     have hinj : Function.Injective
         (fun (j : Fin ((k - vdeg G u) / 2)) => (⟨u, j⟩ : PadIdx k G)) := by
       intro a b hab
-      first
-        | exact sigma_mk_injective hab
-        | exact eq_of_heq (Sigma.mk.inj hab).2
+      exact eq_of_heq (Sigma.mk.inj hab).2
     have hFc : ((Finset.univ : Finset (Fin ((k - vdeg G u) / 2))).image
         (fun (j : Fin ((k - vdeg G u) / 2)) => (⟨u, j⟩ : PadIdx k G))).card =
           (k - vdeg G u) / 2 := by
@@ -1686,9 +1673,7 @@ theorem subdivide_lower {V : Type*} [Fintype V] (G : SimpleGraph V) [Fintype (Da
     intro d a b ha hb hne
     have n0 : ((d, a) : DartOf G × Fin 3) ≠ (d, b) :=
       fun h => hne (congrArg Fin.val (Prod.mk.inj h).2)
-    first
-      | exact Finset.one_lt_card.mpr ⟨(d, a), hfibmem d a ha, (d, b), hfibmem d b hb, n0⟩
-      | exact Finset.one_lt_card_iff.mpr ⟨(d, a), (d, b), hfibmem d a ha, hfibmem d b hb, n0⟩
+    exact Finset.one_lt_card.mpr ⟨(d, a), hfibmem d a ha, (d, b), hfibmem d b hb, n0⟩
   -- the set dominates `G`
   have hBdom : IsDominating G (DL ∪ J.image (fun (d : DartOf G) => d.1.1)) := by
     intro u
@@ -1741,10 +1726,8 @@ theorem subdivide_lower {V : Type*} [Fintype V] (G : SimpleGraph V) [Fintype (Da
       omega
     · omega
   have hDRcard : DR.card =
-      ∑ d : DartOf G, (DR.filter (fun (p : DartOf G × Fin 3) => p.1 = d)).card := by
-    first
-      | exact Finset.card_eq_sum_card_fiberwise (fun p _ => Finset.mem_univ p.1)
-      | exact Finset.card_eq_sum_card_fiberwise (by intro p _; simp)
+      ∑ d : DartOf G, (DR.filter (fun (p : DartOf G × Fin 3) => p.1 = d)).card :=
+    Finset.card_eq_sum_card_fiberwise (fun p _ => Finset.mem_univ p.1)
   have hsum : ∑ d : DartOf G, (1 + (if d ∈ J then 1 else 0)) ≤
       ∑ d : DartOf G, (DR.filter (fun (p : DartOf G × Fin 3) => p.1 = d)).card :=
     Finset.sum_le_sum (fun d _ => hfib d)
@@ -1753,9 +1736,7 @@ theorem subdivide_lower {V : Type*} [Fintype V] (G : SimpleGraph V) [Fintype (Da
       ext d
       exact ⟨fun h => (Finset.mem_filter.mp h).2,
         fun h => Finset.mem_filter.mpr ⟨Finset.mem_univ d, h⟩⟩
-    first
-      | rw [← Finset.card_filter, e]
-      | simp
+    rw [← Finset.card_filter, e]
   have hleft : ∑ d : DartOf G, (1 + (if d ∈ J then 1 else 0)) =
       Fintype.card (DartOf G) + J.card := by
     have h1 : ∑ d : DartOf G, (1 : ℕ) = Fintype.card (DartOf G) := by simp

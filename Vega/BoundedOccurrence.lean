@@ -140,6 +140,8 @@ theorem dsFormula_satisfies_iff (p : GapDSInstance) [DecidableRel p.graph.Adj]
 theorem dsFormula_maxOcc (p : GapDSInstance) [DecidableRel p.graph.Adj] (d : ℕ)
     (hdeg : MaxDegreeLe p d) : (dsFormula p).MaxOcc (d + 1) := by
   intro x
+  letI : DecidablePred (fun u : Fin p.n => p.graph.Adj x u) := fun u => inferInstance
+  letI : DecidablePred (fun v : Fin p.n => p.graph.Adj v x) := fun v => inferInstance
   have hT : (Finset.univ.filter (fun (v : Fin p.n) => p.graph.Adj v x)).card ≤ d :=
     hdeg x _ (fun (v : Fin p.n)
       (hv : v ∈ Finset.univ.filter (fun (w : Fin p.n) => p.graph.Adj w x)) =>
@@ -156,11 +158,15 @@ theorem dsFormula_maxOcc (p : GapDSInstance) [DecidableRel p.graph.Adj] (d : ℕ
     exact (List.nodup_finRange p.n).filter _
   have hsub : L.toFinset ⊆ insert x (Finset.univ.filter (fun (v : Fin p.n) => p.graph.Adj v x)) := by
     intro v hv
-    simp only [hL, List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
-      Function.comp_apply, decide_eq_true_eq, Finset.mem_insert, Finset.mem_filter,
-      Finset.mem_univ] at hv
-    simp only [Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and]
-    rcases hv with h | h
+    have hv' : v ∈ (List.finRange p.n).filter
+        ((fun (c : Finset (Fin p.n)) => decide (x ∈ c)) ∘ (fun (w : Fin p.n) =>
+          insert w (Finset.univ.filter (fun (u : Fin p.n) => p.graph.Adj w u)))) := by
+      simpa [hL, List.mem_toFinset] using hv
+    rw [List.mem_filter] at hv'
+    obtain ⟨-, hmem⟩ := hv'
+    simp only [Function.comp_apply, decide_eq_true_eq, Finset.mem_insert, Finset.mem_filter,
+      Finset.mem_univ, true_and] at hmem ⊢
+    rcases hmem with h | h
     · exact Or.inl h.symm
     · exact Or.inr h
   calc L.length = L.toFinset.card := (List.toFinset_card_of_nodup hnd).symm
@@ -344,10 +350,7 @@ theorem harmonic_le_nat (n : ℕ) : harmonic n ≤ (n : ℚ) := by
     have hpos : (1 : ℚ) ≤ ((n + 1 : ℕ) : ℚ) := by
       rw [Nat.cast_succ]
       linarith [(Nat.cast_nonneg n : (0 : ℚ) ≤ (n : ℚ))]
-    have h1 : (((n + 1 : ℕ) : ℚ))⁻¹ ≤ 1 := by
-      first
-        | exact inv_le_one_of_one_le₀ hpos
-        | exact inv_le_one hpos
+    have h1 : (((n + 1 : ℕ) : ℚ))⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hpos
     have h2 : ((n + 1 : ℕ) : ℚ) = (n : ℚ) + 1 := Nat.cast_succ n
     linarith
 
