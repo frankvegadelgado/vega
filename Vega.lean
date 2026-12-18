@@ -36,6 +36,10 @@ public import Vega.PadGraph
 public import Vega.CitedResults
 public import Vega.Main
 public import Vega.GapCondition
+public import Vega.BoundedOccurrence
+public import Vega.RegularTriangleFree
+public import Vega.EvenRegular
+public import Vega.RegularHardness
 public import Vega.FuronesModel
 public import Vega.Correct
 public import Vega.CorrectMaxCoverage

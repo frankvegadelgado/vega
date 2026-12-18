@@ -227,12 +227,17 @@ modules:
   - name: Vega.CitedResults
     path: Vega/CitedResults.lean
     status: formalized_from_hypotheses
-    notes: "DominatingSetNPHard, DinurSteurer, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them; BakerSteps (the steps of baker_ptas) is the hypothesis of Vega.MeteredBaker and Vega.Linear."
+    notes: "DominatingSetNPHard, DinurSteurer, FurerYu4, FurerYu5, FurerYu6, SetCoverApprox, PaddingClosed, TreewidthEquivalence, ExpectedLinearTime, ThreePowTwUpper, SETHLowerBound and TwoApprox as hypotheses; hardness_exact, hardness_approx, treewidth_decomposition, buildCost_expected and dp_expected are proved from them; BakerSteps (the steps of baker_ptas) is the hypothesis of Vega.MeteredBaker and Vega.Linear."
 
   - name: Vega.Main
     path: Vega/Main.lean
     status: formalized_from_hypotheses
-    notes: "c0GapDecide, c0GapDecide_correct, c0GapDecide_calls and thm_main; GapDSHard is cited in Vega.CitedResults, C0GapCompose interprets running time, and ForestGapCondition is the open reduction condition."
+    notes: "c0GapDecide, c0GapDecide_correct, c0GapDecide_calls and thm_main; GapDSHard is cited in Vega.CitedResults, C0GapCompose interprets running time, and ForestGapCondition is the open reduction condition. c0FactorDecide, c0FactorDecide_correct and thm_main_factor are the same with a general factor c; GapDSHardFactor is cited and ForestGapConditionFactor is the open condition. c0RealDecide, c0RealDecide_correct, thm_main_real (real factor on a class of instances) and thm_main_log (maximum degree B, factor ln B - K ln ln B, from the cited ChlebikDegreeHard, Chlebik and Chlebikova 2008, Theorem 3); ForestGapConditionOn is the open condition."
+
+  - name: Vega.BoundedOccurrence
+    path: Vega/BoundedOccurrence.lean
+    status: formalized_from_hypotheses
+    notes: "approxGapDecide, approxGapDecide_correct, gap_maxOcc4_decidable, approxGapDecide_correct_of, dsFormula, dsFormula_satisfies_iff, dsFormula_maxOcc, dsGap_yes_iff, dsGap_no_iff, dsApproxDecide_correct, gapDS_maxDegree_decidable and gapDS_maxDegree3/4/5_decidable (the Dominating Set gap on graphs of maximum degree at most 3, 4, 5); FurerYu4, FurerYu5, FurerYu6 (Fürer and Yu 2011, ratios 1.5208, 1.7333, 1.8667 for 4-, 5-, 6-Set Cover) is cited in Vega.CitedResults, and the running time of the decision rule is a hypothesis. With a general factor c (GapDSInstance.NoFactor): factorGapDecide_correct, dsFactorDecide_correct, gapDS_maxDegree_factor_decidable, gapDS_maxDegree_harmonic_decidable (every factor c >= H_{d+1} - 1/2, from DuhFurer, Duh and Furer 1997) and gapDS_maxDegree_succ_decidable (factor d + 1)."
 
   - name: Vega.GapCondition
     path: Vega/GapCondition.lean
@@ -253,6 +258,21 @@ modules:
     path: Vega/FuronesModel.lean
     status: formalized_from_hypotheses
     notes: "furonesAlg (the eight strategies of Vega.Metered* that return a set, each proved dominating in Vega.Correct and Vega.CorrectMaxCoverage, the smallest returned; ExtraSet and furonesAlgWith add strategies given by a dominating set and a number of steps) and furonesSteps; furonesAlg_portfolio, furonesSteps_le, furonesSteps_bound, furones_polyOf are proved; FuronesRuns (a program whose metered steps are at most T n runs in T) is the hypothesis. The strategies c0 with the guided family, baker, the swap searches and the cascade are not in furonesAlg."
+
+  - name: Vega.RegularTriangleFree
+    path: Vega/RegularTriangleFree.lean
+    status: formalized
+    notes: "attach, IsGadget, attach_yes_iff (attaching gadgets of cost 2), TGadget, HGadget, parityFix, regularize, oddRegular_reduction; subdivide, subdivide_yes_iff (six subdivision vertices per edge, domination number plus twice the number of edges); maxDegree_oddRegular_reduction: for odd k >= 3 every graph of maximum degree at most k is mapped to a k-regular triangle-free graph with a known shift of the domination number."
+
+  - name: Vega.EvenRegular
+    path: Vega/EvenRegular.lean
+    status: formalized
+    notes: "attachP, IsStrongGadget, attachP_yes_iff, WGadget, dbl, dbl_yes_iff, evenFix, regularize_yes_iff; maxDegree_evenRegular_reduction: the same reduction for even k >= 4."
+
+  - name: Vega.RegularHardness
+    path: Vega/RegularHardness.lean
+    status: formalized_from_hypotheses
+    notes: "oddRegInstance, evenRegInstance and their correctness; regularTF_odd_hard and regularTF_even_hard: a polynomial-time algorithm deciding the domination number on k-regular triangle-free graphs implies P = NP. DSMaxDegree3Hard (Garey and Johnson; Chlebik and Chlebikova 2008, Theorem 6) is cited in Vega.CitedResults, and closure of the running-time class under the reduction is a hypothesis."
 
 unformalized_in_lean:
   - That the Python code of a strategy is the program or the list of operations that Lean defines for it (read from the code and measured by furones/steps.py)

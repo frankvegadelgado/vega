@@ -28,6 +28,10 @@ from them. The class of polynomial-time algorithms and the proposition `P = NP` 
   arXiv:2309.15645.
 * `GapDSHard`: the constant-gap Dominating Set hardness used by `Vega.Main`
   [Chlebík and Chlebíková, Information and Computation 206(11), 2008, Theorem 3].
+* `FurerYu4`, `FurerYu5`, `FurerYu6` (instances of `SetCoverApprox`): polynomial-time algorithms
+  with ratios 1.5208, 1.7333 and 1.8667 for monotone formulas in which each variable occurs in at
+  most four, five and six clauses (k-Set Cover) [Fürer and Yu, arXiv:1109.3418, 2011], used by
+  `Vega.BoundedOccurrence`.
 * `PaddingClosed`: a polynomial-time algorithm for graphs given with a feedback vertex set gives a
   polynomial-time algorithm for arbitrary graphs through the padding map `padGraph` (whose output
   has `padSize δ m ≤ 2 m^{1/δ}` vertices, polynomial in `m` for fixed `δ`) and the restriction
@@ -359,5 +363,132 @@ between the two cases implies P = NP. For a gap larger than two, see Chlebík an
 https://doi.org/10.1016/j.ic.2008.07.003 -/
 def GapDSHard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) : Prop :=
   (∃ A, PolyTime A ∧ ∀ p, (p.Yes → A p = true) ∧ (p.No → A p = false)) → PEqNP
+
+/-- A monotone CNF formula on the variables `Fin nvars`: each clause is a set of variables and
+stands for their disjunction. -/
+structure MonotoneCNF where
+  nvars : ℕ
+  clauses : List (Finset (Fin nvars))
+
+/-- The set `S` of true variables satisfies every clause. -/
+def MonotoneCNF.Satisfies (φ : MonotoneCNF) (S : Finset (Fin φ.nvars)) : Prop :=
+  ∀ c ∈ φ.clauses, (c ∩ S).Nonempty
+
+instance MonotoneCNF.decidableSatisfies (φ : MonotoneCNF) (S : Finset (Fin φ.nvars)) :
+    Decidable (φ.Satisfies S) :=
+  inferInstanceAs (Decidable (∀ c ∈ φ.clauses, (c ∩ S).Nonempty))
+
+/-- Every variable occurs in at most `k` clauses. -/
+def MonotoneCNF.MaxOcc (φ : MonotoneCNF) (k : ℕ) : Prop :=
+  ∀ x : Fin φ.nvars,
+    φ.clauses.countP (fun (c : Finset (Fin φ.nvars)) => decide (x ∈ c)) ≤ k
+
+/-- A gap instance of Min-Ones Monotone SAT: some satisfying set has at most `budget` true
+ones (YES) versus every satisfying set has more than twice `budget` true ones (NO). -/
+structure MonoGapInstance where
+  formula : MonotoneCNF
+  budget : ℕ
+
+def MonoGapInstance.Yes (p : MonoGapInstance) : Prop :=
+  ∃ S : Finset (Fin p.formula.nvars), p.formula.Satisfies S ∧ S.card ≤ p.budget
+
+def MonoGapInstance.No (p : MonoGapInstance) : Prop :=
+  ∀ S : Finset (Fin p.formula.nvars), p.formula.Satisfies S → 2 * p.budget < S.card
+
+abbrev MonoGapDecider := MonoGapInstance → Bool
+
+/-- Algorithms that return a set of true variables for every monotone formula. -/
+abbrev MonoAlg := (φ : MonotoneCNF) → Finset (Fin φ.nvars)
+
+/-- Cited: Fürer and Yu (*Packing-based approximation algorithm for the k-Set Cover problem*,
+2011, arXiv:1109.3418) give a polynomial-time algorithm for k-Set Cover with ratio 1.5208 for
+`k = 4` (the earlier ratio `H_4 - 1/2 = 19/12` is due to Duh and Fürer, *Approximation of k-Set
+Cover by semi-local optimization*, STOC 1997, 256--264). A monotone formula in which
+each variable occurs in at most four clauses is an instance of 4-Set Cover: the variables are the sets
+and the clauses are the elements. Stated on such formulas: an algorithm `A` in the class
+`PolyTimeAlg` returns, for every satisfiable formula, a satisfying set of true variables with at
+most `1.5208` times the true variables of every satisfying set. -/
+def FurerYu4 (PolyTimeAlg : MonoAlg → Prop) : Prop :=
+  ∃ A : MonoAlg, PolyTimeAlg A ∧ ∀ φ : MonotoneCNF, φ.MaxOcc 4 →
+    ∀ S : Finset (Fin φ.nvars), φ.Satisfies S →
+      φ.Satisfies (A φ) ∧ (A φ).card * 10000 ≤ 15208 * S.card
+
+/-- An algorithm in the class `PolyTimeAlg` returns, for every satisfiable monotone formula in
+which each variable occurs in at most `k` clauses, a satisfying set with at most `r / 10000`
+times the true variables of every satisfying set: k-Set Cover with ratio `r / 10000`. -/
+def SetCoverApprox (PolyTimeAlg : MonoAlg → Prop) (k r : ℕ) : Prop :=
+  ∃ A : MonoAlg, PolyTimeAlg A ∧ ∀ φ : MonotoneCNF, φ.MaxOcc k →
+    ∀ S : Finset (Fin φ.nvars), φ.Satisfies S →
+      φ.Satisfies (A φ) ∧ (A φ).card * 10000 ≤ r * S.card
+
+/-- Cited: Fürer and Yu (*Packing-based approximation algorithm for the k-Set Cover problem*,
+2011, arXiv:1109.3418), ratio 1.7333 for 5-Set Cover. -/
+def FurerYu5 (PolyTimeAlg : MonoAlg → Prop) : Prop :=
+  SetCoverApprox PolyTimeAlg 5 17333
+
+/-- Cited: Fürer and Yu (*Packing-based approximation algorithm for the k-Set Cover problem*,
+2011, arXiv:1109.3418), ratio 1.8667 for 6-Set Cover. -/
+def FurerYu6 (PolyTimeAlg : MonoAlg → Prop) : Prop :=
+  SetCoverApprox PolyTimeAlg 6 18667
+
+/-- The NO case with a factor `c`: every dominating set has more than `c` times the budget. -/
+def GapDSInstance.NoFactor (p : GapDSInstance) (c : ℕ) : Prop :=
+  ∀ C, IsDominating p.graph C → c * p.budget < C.card
+
+/-- The NO case with a factor `c` for monotone formulas: every satisfying set has more than `c`
+times the budget of true ones. -/
+def MonoGapInstance.NoFactor (p : MonoGapInstance) (c : ℕ) : Prop :=
+  ∀ S : Finset (Fin p.formula.nvars), p.formula.Satisfies S → c * p.budget < S.card
+
+/-- Cited: Duh and Fürer (*Approximation of k-Set Cover by semi-local optimization*, STOC 1997,
+256--264) give a polynomial-time algorithm for k-Set Cover with ratio `H_k - 1/2` for every
+`k ≥ 3`, where `H_k` is the `k`-th harmonic number. Stated with `SetCoverApprox`: every
+`r / 10000 ≥ H_k - 1/2` is a ratio of a polynomial-time algorithm for k-Set Cover. For Minimum
+Dominating Set on graphs of maximum degree `Δ` this is the ratio `H_{Δ+1} - 1/2`. -/
+def DuhFurer (PolyTimeAlg : MonoAlg → Prop) : Prop :=
+  ∀ k r : ℕ, 3 ≤ k → (10000 : ℚ) * (harmonic k - 1 / 2) ≤ (r : ℚ) →
+    SetCoverApprox PolyTimeAlg k r
+
+/-- Cited: Dominating Set is NP-hard on graphs of maximum degree 3 (Garey and Johnson, *Computers
+and Intractability*, 1979, problem GT2, for planar graphs of maximum degree 3; Chlebík and
+Chlebíková, Information and Computation 206(11), 2008, Theorem 6, for bipartite graphs of maximum
+degree 3). A polynomial-time algorithm that decides `γ(G) ≤ b` on the graphs in which every
+vertex has at most three neighbours implies `P = NP`. -/
+def DSMaxDegree3Hard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) : Prop :=
+  (∃ A : GapDSDecider, PolyTime A ∧ ∀ p : GapDSInstance,
+    (∀ (x : Fin p.n) (T : Finset (Fin p.n)), (∀ v ∈ T, p.graph.Adj v x) → T.card ≤ 3) →
+      (A p = true ↔ p.Yes)) → PEqNP
+
+/-- Cited: constant-factor hardness of Dominating Set. For every constant `c`, a polynomial-time
+distinguisher between `γ(G) ≤ b` and `γ(G) > c b` implies `P = NP` (Dinur and Steurer,
+*Analytical approach to parallel repetition*, STOC 2014: hardness within `(1 - ε) ln n`, through
+the standard reduction from Set Cover). -/
+def GapDSHardFactor (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (c : ℕ) : Prop :=
+  (∃ A : GapDSDecider, PolyTime A ∧
+    ∀ p : GapDSInstance, (p.Yes → A p = true) ∧ (p.NoFactor c → A p = false)) → PEqNP
+
+/-- The NO case with a real factor `ρ`: every dominating set has more than `ρ` times the
+budget. -/
+def GapDSInstance.NoReal (p : GapDSInstance) (ρ : ℝ) : Prop :=
+  ∀ C, IsDominating p.graph C → ρ * (p.budget : ℝ) < (C.card : ℝ)
+
+/-- Hardness of the gap problem with factor `ρ` on a class `S` of instances: a polynomial-time
+distinguisher between `γ(G) ≤ b` and `γ(G) > ρ b` on the instances of `S` implies `P = NP`. -/
+def GapDSHardOn (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (S : GapDSInstance → Prop)
+    (ρ : ℝ) : Prop :=
+  (∃ A : GapDSDecider, PolyTime A ∧ ∀ p : GapDSInstance, S p →
+    (p.Yes → A p = true) ∧ (p.NoReal ρ → A p = false)) → PEqNP
+
+/-- Cited: Chlebík and Chlebíková (Information and Computation 206(11), 2008, Theorem 3). There
+are constants `K > 0` and `B₀ ≥ 3` such that, for every `B ≥ B₀`, Minimum Dominating Set is
+NP-hard to approximate within `ln B - K ln ln B` on the (bipartite) graphs of maximum degree at
+most `B`. Stated as hardness of the gap problem with that factor on the instances in which every
+vertex has at most `B` neighbours. -/
+def ChlebikDegreeHard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) : Prop :=
+  ∃ (K : ℝ) (B₀ : ℕ), 0 < K ∧ 3 ≤ B₀ ∧ ∀ B : ℕ, B₀ ≤ B →
+    GapDSHardOn PolyTime PEqNP
+      (fun (p : GapDSInstance) => ∀ (x : Fin p.n) (T : Finset (Fin p.n)),
+        (∀ v ∈ T, p.graph.Adj v x) → T.card ≤ B)
+      (Real.log (B : ℝ) - K * Real.log (Real.log (B : ℝ)))
 
 end Vega

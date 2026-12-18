@@ -382,4 +382,193 @@ theorem furonesWith_polyOf (RunsIn : DSAlg → (ℕ → ℕ) → Prop) (ex : Lis
     (h : FuronesRunsWith ex RunsIn) : PolyOf RunsIn (furonesAlgWith ex) := by
   exact Vega.furonesWith_polyOf RunsIn ex c d hex h
 
+/-- The decision rule `approxGapDecide` with an algorithm of ratio `1.5208` accepts every YES
+instance and rejects every NO instance of the gap problem for monotone formulas in which each
+of the variables occurs in at most four clauses. -/
+theorem approxGapDecide_correct (A : MonoAlg)
+    (hA : ∀ φ : MonotoneCNF, φ.MaxOcc 4 → ∀ S : Finset (Fin φ.nvars), φ.Satisfies S →
+      φ.Satisfies (A φ) ∧ (A φ).card * 10000 ≤ 15208 * S.card)
+    (p : MonoGapInstance) (hp : p.formula.MaxOcc 4) :
+    (p.Yes → approxGapDecide A p = true) ∧ (p.No → approxGapDecide A p = false) := by
+  exact Vega.approxGapDecide_correct A hA p hp
+
+/-- With the cited algorithm of Fürer and Yu, the gap problem for monotone formulas in which
+each variable occurs in at most four clauses has a polynomial-time decider. -/
+theorem gap_maxOcc4_decidable (PolyTimeAlg : MonoAlg → Prop) (PolyTime : MonoGapDecider → Prop)
+    (cited : FurerYu4 PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (approxGapDecide A)) :
+    ∃ D : MonoGapDecider, PolyTime D ∧ ∀ p : MonoGapInstance, p.formula.MaxOcc 4 →
+      (p.Yes → D p = true) ∧ (p.No → D p = false) := by
+  exact Vega.gap_maxOcc4_decidable PolyTimeAlg PolyTime cited compose
+
+/-- The rule `approxGapDecide` with an algorithm of ratio `r / 10000 ≤ 2` decides the gap problem on
+the formulas with at most `k` occurrences per variable. -/
+theorem approxGapDecide_correct_of (A : MonoAlg) (k r : ℕ) (hr : r ≤ 20000)
+    (hA : ∀ φ : MonotoneCNF, φ.MaxOcc k → ∀ S : Finset (Fin φ.nvars), φ.Satisfies S →
+      φ.Satisfies (A φ) ∧ (A φ).card * 10000 ≤ r * S.card)
+    (p : MonoGapInstance) (hp : p.formula.MaxOcc k) :
+    (p.Yes → approxGapDecide A p = true) ∧ (p.No → approxGapDecide A p = false) := by
+  exact Vega.approxGapDecide_correct_of A k r hr hA p hp
+
+/-- On graphs of maximum degree at most `d`, the rule `dsApproxDecide` decides the Dominating Set gap
+problem. -/
+theorem dsApproxDecide_correct (A : MonoAlg) (d r : ℕ) (hr : r ≤ 20000)
+    (hA : ∀ φ : MonotoneCNF, φ.MaxOcc (d + 1) → ∀ S : Finset (Fin φ.nvars), φ.Satisfies S →
+      φ.Satisfies (A φ) ∧ (A φ).card * 10000 ≤ r * S.card)
+    (p : GapDSInstance) (hdeg : MaxDegreeLe p d) :
+    (p.Yes → dsApproxDecide A p = true) ∧ (p.No → dsApproxDecide A p = false) := by
+  exact Vega.dsApproxDecide_correct A d r hr hA p hdeg
+
+/-- On graphs of maximum degree at most `d`, an algorithm of ratio `r / 10000 ≤ 2` for
+`(d + 1)`-Set Cover gives a polynomial-time decider of the Dominating Set gap problem. -/
+theorem gapDS_maxDegree_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (d r : ℕ) (hr : r ≤ 20000)
+    (cited : SetCoverApprox PolyTimeAlg (d + 1) r)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsApproxDecide A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p d →
+      (p.Yes → D p = true) ∧ (p.No → D p = false) := by
+  exact Vega.gapDS_maxDegree_decidable PolyTimeAlg PolyTime d r hr cited compose
+
+/-- On graphs of maximum degree at most 3, from `FurerYu4`, the Dominating Set gap problem has a
+polynomial-time decider. -/
+theorem gapDS_maxDegree3_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (cited : FurerYu4 PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsApproxDecide A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p 3 →
+      (p.Yes → D p = true) ∧ (p.No → D p = false) := by
+  exact Vega.gapDS_maxDegree3_decidable PolyTimeAlg PolyTime cited compose
+
+/-- On graphs of maximum degree at most 4, from `FurerYu5`, the Dominating Set gap problem has a
+polynomial-time decider. -/
+theorem gapDS_maxDegree4_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (cited : FurerYu5 PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsApproxDecide A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p 4 →
+      (p.Yes → D p = true) ∧ (p.No → D p = false) := by
+  exact Vega.gapDS_maxDegree4_decidable PolyTimeAlg PolyTime cited compose
+
+/-- On graphs of maximum degree at most 5, from `FurerYu6`, the Dominating Set gap problem has a
+polynomial-time decider. -/
+theorem gapDS_maxDegree5_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (cited : FurerYu6 PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsApproxDecide A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p 5 →
+      (p.Yes → D p = true) ∧ (p.No → D p = false) := by
+  exact Vega.gapDS_maxDegree5_decidable PolyTimeAlg PolyTime cited compose
+
+/-- On graphs of maximum degree at most `d`, an algorithm of ratio `r / 10000 ≤ c` for
+`(d + 1)`-Set Cover gives a polynomial-time decider of the Dominating Set gap problem with
+factor `c` (`γ(G) ≤ b` versus `γ(G) > c b`). -/
+theorem gapDS_maxDegree_factor_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (d r c : ℕ) (hr : r ≤ 10000 * c)
+    (cited : SetCoverApprox PolyTimeAlg (d + 1) r)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsFactorDecide c A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p d →
+      (p.Yes → D p = true) ∧ (p.NoFactor c → D p = false) := by
+  exact Vega.gapDS_maxDegree_factor_decidable PolyTimeAlg PolyTime d r c hr cited compose
+
+/-- With the cited algorithm of Duh and Fürer, the Dominating Set gap problem with every factor
+`c ≥ H_{d+1} - 1/2` has a polynomial-time decider on the graphs of maximum degree `d ≥ 2`. -/
+theorem gapDS_maxDegree_harmonic_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (d c : ℕ) (hd : 2 ≤ d)
+    (hc : harmonic (d + 1) - 1 / 2 ≤ (c : ℚ)) (cited : DuhFurer PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsFactorDecide c A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p d →
+      (p.Yes → D p = true) ∧ (p.NoFactor c → D p = false) := by
+  exact Vega.gapDS_maxDegree_harmonic_decidable PolyTimeAlg PolyTime d c hd hc cited compose
+
+/-- On the graphs of maximum degree `d ≥ 2`, the Dominating Set gap problem with factor `d + 1`
+has a polynomial-time decider, from the cited algorithm of Duh and Fürer. -/
+theorem gapDS_maxDegree_succ_decidable (PolyTimeAlg : MonoAlg → Prop)
+    (PolyTime : GapDSDecider → Prop) (d : ℕ) (hd : 2 ≤ d) (cited : DuhFurer PolyTimeAlg)
+    (compose : ∀ A : MonoAlg, PolyTimeAlg A → PolyTime (dsFactorDecide (d + 1) A)) :
+    ∃ D : GapDSDecider, PolyTime D ∧ ∀ p : GapDSInstance, MaxDegreeLe p d →
+      (p.Yes → D p = true) ∧ (p.NoFactor (d + 1) → D p = false) := by
+  exact Vega.gapDS_maxDegree_succ_decidable PolyTimeAlg PolyTime d hd cited compose
+
+/-- The reduction for odd `k ≥ 3`: every graph in which each vertex has at most `k` neighbours
+is mapped to a `k`-regular triangle-free graph whose domination number is shifted by a known
+amount. -/
+theorem maxDegree_oddRegular_reduction {V : Type*} [Fintype V] (k : ℕ) (hk3 : 3 ≤ k)
+    (hodd : k % 2 = 1) (G : SimpleGraph V) [Fintype (DartOf G)]
+    (hle : ∀ v : V, vdeg G v ≤ k) :
+    (∀ q, vdeg (regularize k (parityFix (subdivide G))) q = k) ∧
+      NoTriangle (regularize k (parityFix (subdivide G))) ∧
+      ∀ b : ℕ,
+        (∃ D : Finset _, IsDominating (regularize k (parityFix (subdivide G))) D ∧
+            D.card ≤ b + Fintype.card (DartOf G) +
+              2 * Fintype.card (ParityIdx (subdivide G)) +
+              2 * Fintype.card (PadIdx k (parityFix (subdivide G)))) ↔
+          ∃ B : Finset V, IsDominating G B ∧ B.card ≤ b := by
+  exact Vega.maxDegree_oddRegular_reduction k hk3 hodd G hle
+
+/-- The reduction for even `k ≥ 4`: every graph in which each vertex has at most `k` neighbours
+is mapped to a `k`-regular triangle-free graph whose domination number is shifted by a known
+amount. -/
+theorem maxDegree_evenRegular_reduction {V : Type*} [Fintype V] (k : ℕ) (hk4 : 4 ≤ k)
+    (heven : k % 2 = 0) (G : SimpleGraph V) [Fintype (DartOf G)]
+    (hle : ∀ v : V, vdeg G v ≤ k) :
+    (∀ q, vdeg (regularize k (evenFix (subdivide G))) q = k) ∧
+      NoTriangle (regularize k (evenFix (subdivide G))) ∧
+      ∀ b : ℕ,
+        (∃ D : Finset _, IsDominating (regularize k (evenFix (subdivide G))) D ∧
+            D.card ≤ 2 * (b + Fintype.card (DartOf G)) +
+              2 * Fintype.card (OddIdx (subdivide G)) +
+              2 * Fintype.card (PadIdx k (evenFix (subdivide G)))) ↔
+          ∃ B : Finset V, IsDominating G B ∧ B.card ≤ b := by
+  exact Vega.maxDegree_evenRegular_reduction k hk4 heven G hle
+
+/-- For odd `k ≥ 3`: from the cited NP-hardness of Dominating Set on graphs of maximum degree 3,
+a polynomial-time algorithm that decides `γ(G) ≤ b` on the `k`-regular triangle-free graphs
+implies `P = NP`. -/
+theorem regularTF_odd_hard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (k : ℕ)
+    (hk3 : 3 ≤ k) (hodd : k % 2 = 1) (hard : DSMaxDegree3Hard PolyTime PEqNP)
+    (compose : ∀ A : GapDSDecider, PolyTime A →
+      PolyTime (fun (p : GapDSInstance) => A (oddRegInstance k p)))
+    (alg : ∃ A : GapDSDecider, PolyTime A ∧
+      ∀ p : GapDSInstance, RegularTF p k → (A p = true ↔ p.Yes)) : PEqNP := by
+  exact Vega.regularTF_odd_hard PolyTime PEqNP k hk3 hodd hard compose alg
+
+/-- For even `k ≥ 4`: from the cited NP-hardness of Dominating Set on graphs of maximum degree 3,
+a polynomial-time algorithm that decides `γ(G) ≤ b` on the `k`-regular triangle-free graphs
+implies `P = NP`. -/
+theorem regularTF_even_hard (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (k : ℕ)
+    (hk4 : 4 ≤ k) (heven : k % 2 = 0) (hard : DSMaxDegree3Hard PolyTime PEqNP)
+    (compose : ∀ A : GapDSDecider, PolyTime A →
+      PolyTime (fun (p : GapDSInstance) => A (evenRegInstance k p)))
+    (alg : ∃ A : GapDSDecider, PolyTime A ∧
+      ∀ p : GapDSInstance, RegularTF p k → (A p = true ↔ p.Yes)) : PEqNP := by
+  exact Vega.regularTF_even_hard PolyTime PEqNP k hk4 heven hard compose alg
+
+/-- Theorem `thm-main` with a general factor `c`: the forest gap reduction condition with factor
+`c` implies `P = NP`. -/
+theorem thm_main_factor (c : ℕ) (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) (PEqNP : Prop) (hard : GapDSHardFactor PolyTime PEqNP c)
+    (compose : C0FactorCompose c PolyTimeReduction PolyTime)
+    (condition : ForestGapConditionFactor c PolyTimeReduction) : PEqNP := by
+  exact Vega.thm_main_factor c PolyTimeReduction PolyTime PEqNP hard compose condition
+
+/-- Theorem `thm-main` with a real factor `ρ ≥ 0` on a class `S` of instances. -/
+theorem thm_main_real (S : GapDSInstance → Prop) (ρ : ℝ) (hρ : 0 ≤ ρ)
+    (PolyTimeReduction : ForestGapReduction → Prop) (PolyTime : GapDSDecider → Prop)
+    (PEqNP : Prop) (hard : GapDSHardOn PolyTime PEqNP S ρ)
+    (compose : C0RealCompose ρ PolyTimeReduction PolyTime)
+    (condition : ForestGapConditionOn S ρ PolyTimeReduction) : PEqNP := by
+  exact Vega.thm_main_real S ρ hρ PolyTimeReduction PolyTime PEqNP hard compose condition
+
+/-- Theorem `thm-main` on graphs of maximum degree `B` with the factor `ln B - K ln ln B` of the
+cited hardness `ChlebikDegreeHard`. -/
+theorem thm_main_log (PolyTimeReduction : ForestGapReduction → Prop)
+    (PolyTime : GapDSDecider → Prop) (PEqNP : Prop)
+    (cited : ChlebikDegreeHard PolyTime PEqNP) :
+    ∃ (K : ℝ) (B₀ : ℕ), 0 < K ∧ ∀ B : ℕ, B₀ ≤ B →
+      0 ≤ Real.log (B : ℝ) - K * Real.log (Real.log (B : ℝ)) →
+      C0RealCompose (Real.log (B : ℝ) - K * Real.log (Real.log (B : ℝ)))
+        PolyTimeReduction PolyTime →
+      ForestGapConditionOn
+        (fun (p : GapDSInstance) => ∀ (x : Fin p.n) (T : Finset (Fin p.n)),
+          (∀ v ∈ T, p.graph.Adj v x) → T.card ≤ B)
+        (Real.log (B : ℝ) - K * Real.log (Real.log (B : ℝ))) PolyTimeReduction → PEqNP := by
+  exact Vega.thm_main_log PolyTimeReduction PolyTime PEqNP cited
+
 end Vega.Public
