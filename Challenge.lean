@@ -6663,14 +6663,18 @@ theorem coverRun_steps_le {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGra
         simp only [hs, hr, Prod.mk.injEq] at h
         obtain ⟨_, rfl⟩ := h
         obtain ⟨hsp_top, hsp_sel, hsp_und, hs_not_sel, hpop⟩ := popNext_spec _ _ _ _ _ hp
-        obtain ⟨hst_top, hst_sel, hsel_pot⟩ := selectVertex_spec G s sp st' a hs
+        -- KEY FIX (1): also extract the `und` field of `selectVertex_spec`.
+        -- If your spec has a different name/order, adjust here.
+        obtain ⟨hst_top, hst_sel, hsel_pot, hst_und⟩ := selectVertex_spec G s sp st' a hs
         have hih := ih st' D' b' hr
         have hs_not_sel' : s ∉ sp.sel := by rwa [hsp_sel]
         have hqf := qf_step G sp.sel s hs_not_sel'
         have hqf_eq : qf G st'.sel = qf G (insert s sp.sel) := by rw [hst_sel]
         have hpf_eq : pf G sp.und = pf G st.und := by rw [hsp_und]
+        -- KEY FIX (2): relate `pf G st'.und` to `pf G st.und` via the `und` field.
+        have hpf_eq' : pf G st'.und = pf G st.und := by rw [hst_und, hpf_eq]
         omega
-
+        
 /-- The largest initial gain. -/
 noncomputable def maxGain {V : Type*} [DecidableEq V] [Fintype V] (G : SimpleGraph V)
     [DecidableRel G.Adj] : ℕ :=

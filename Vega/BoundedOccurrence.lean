@@ -120,6 +120,7 @@ def dsFormula (p : GapDSInstance) [DecidableRel p.graph.Adj] : MonotoneCNF where
 /-- The sets of true variables that satisfy `φ_G` are the dominating sets of `G`. -/
 theorem dsFormula_satisfies_iff (p : GapDSInstance) [DecidableRel p.graph.Adj]
     (S : Finset (Fin p.n)) : (dsFormula p).Satisfies S ↔ IsDominating p.graph S := by
+  classical
   constructor
   · intro h v
     obtain ⟨u, hu⟩ := h _ (List.mem_map.mpr ⟨v, List.mem_finRange v, rfl⟩)
@@ -139,9 +140,8 @@ theorem dsFormula_satisfies_iff (p : GapDSInstance) [DecidableRel p.graph.Adj]
 `d + 1` clauses: the variable of `x` occurs in the clause of `v` exactly when `v ∈ N[x]`. -/
 theorem dsFormula_maxOcc (p : GapDSInstance) [DecidableRel p.graph.Adj] (d : ℕ)
     (hdeg : MaxDegreeLe p d) : (dsFormula p).MaxOcc (d + 1) := by
+  classical
   intro x
-  letI : DecidablePred (fun u : Fin p.n => p.graph.Adj x u) := fun u => inferInstance
-  letI : DecidablePred (fun v : Fin p.n => p.graph.Adj v x) := fun v => inferInstance
   have hT : (Finset.univ.filter (fun (v : Fin p.n) => p.graph.Adj v x)).card ≤ d :=
     hdeg x _ (fun (v : Fin p.n)
       (hv : v ∈ Finset.univ.filter (fun (w : Fin p.n) => p.graph.Adj w x)) =>
@@ -156,7 +156,8 @@ theorem dsFormula_maxOcc (p : GapDSInstance) [DecidableRel p.graph.Adj] (d : ℕ
   have hnd : L.Nodup := by
     rw [hL]
     exact (List.nodup_finRange p.n).filter _
-  have hsub : L.toFinset ⊆ insert x (Finset.univ.filter (fun (v : Fin p.n) => p.graph.Adj v x)) := by
+  have hsub : L.toFinset ⊆
+      insert x (Finset.univ.filter (fun (v : Fin p.n) => p.graph.Adj v x)) := by
     intro v hv
     have hv' : v ∈ (List.finRange p.n).filter
         ((fun (c : Finset (Fin p.n)) => decide (x ∈ c)) ∘ (fun (w : Fin p.n) =>

@@ -138,7 +138,9 @@ theorem attach_adj_inl_inr {V ι W : Type*} (G : SimpleGraph V) (Q : SimpleGraph
     · exact h
     · exact (h : False).elim
   · intro h
-    exact ⟨fun he => by cases he, Or.inl h⟩
+    refine ⟨?_, Or.inl h⟩
+    intro he
+    cases he
 
 /-- The symmetric form of `attach_adj_inl_inr`. -/
 theorem attach_adj_inr_inl {V ι W : Type*} (G : SimpleGraph V) (Q : SimpleGraph W)
@@ -1355,7 +1357,9 @@ theorem sub_adj_inl_inr {V : Type*} (G : SimpleGraph V) (u : V) (d : DartOf G) (
     · exact h
     · exact (h : False).elim
   · intro h
-    exact ⟨fun he => by cases he, Or.inl h⟩
+    refine ⟨?_, Or.inl h⟩
+    intro he
+    cases he
 
 theorem sub_adj_inr_inl {V : Type*} (G : SimpleGraph V) (d : DartOf G) (j : Fin 3) (u : V) :
     (subdivide G).Adj (Sum.inr (d, j)) (Sum.inl u) ↔ (j.1 = 0 ∧ d.1.1 = u) :=
